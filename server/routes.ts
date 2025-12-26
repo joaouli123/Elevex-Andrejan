@@ -319,6 +319,34 @@ export async function registerRoutes(
     }
   });
 
+  // Delete multiple PDFs at once
+  app.post('/api/admin/pdfs/delete-multiple', isAdmin, async (req, res) => {
+    try {
+      const { ids } = req.body;
+      if (!Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ message: 'IDs inválidos' });
+      }
+
+      let deletedCount = 0;
+      for (const id of ids) {
+        const doc = await storage.getPdfDocument(Number(id));
+        if (doc) {
+          // Delete file from disk
+          if (fs.existsSync(doc.filePath)) {
+            fs.unlinkSync(doc.filePath);
+          }
+          await storage.deletePdfDocument(Number(id));
+          deletedCount++;
+        }
+      }
+
+      res.json({ deleted: deletedCount });
+    } catch (err) {
+      console.error('Bulk delete error:', err);
+      res.status(500).json({ message: 'Erro ao deletar arquivos' });
+    }
+  });
+
   // === SUGGESTIONS ROUTES ===
 
   app.get('/api/suggestions', isAdmin, async (req, res) => {

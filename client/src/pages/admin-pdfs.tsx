@@ -3,6 +3,7 @@ import SidebarLayout from "@/components/layout-sidebar";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -24,6 +25,7 @@ interface PdfDocument {
 export default function AdminPdfsPage() {
   const { toast } = useToast();
   const [uploading, setUploading] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const { data: pdfs = [], isLoading } = useQuery<PdfDocument[]>({
     queryKey: ["/api/admin/pdfs"],
@@ -44,6 +46,27 @@ export default function AdminPdfsPage() {
       toast({
         title: "Erro",
         description: "Falha ao remover o PDF.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteMultipleMutation = useMutation({
+    mutationFn: async (ids: number[]) => {
+      await apiRequest("POST", "/api/admin/pdfs/delete-multiple", { ids });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/pdfs"] });
+      setSelectedIds(new Set());
+      toast({
+        title: "Sucesso",
+        description: "PDFs removidos com sucesso.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erro",
+        description: "Falha ao remover os PDFs.",
         variant: "destructive",
       });
     },
@@ -133,6 +156,32 @@ export default function AdminPdfsPage() {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(new Set(pdfs.map(p => p.id)));
+    } else {
+      setSelectedIds(new Set());
+    }
+  };
+
+  const handleSelectOne = (id: number, checked: boolean) => {
+    const newSet = new Set(selectedIds);
+    if (checked) {
+      newSet.add(id);
+    } else {
+      newSet.delete(id);
+    }
+    setSelectedIds(newSet);
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedIds.size === 0) return;
+    deleteMultipleMutation.mutate(Array.from(selectedIds));
+  };
+
+  const allSelected = pdfs.length > 0 && selectedIds.size === pdfs.length;
+  const someSelected = selectedIds.size > 0;
+
   return (
     <SidebarLayout>
       <div className="container p-6 max-w-5xl mx-auto h-full overflow-y-auto">
@@ -175,8 +224,39 @@ export default function AdminPdfsPage() {
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-4">
             <CardTitle>Documentos Carregados</CardTitle>
+            {pdfs.length > 0 && (
+              <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="select-all"
+                    checked={allSelected}
+                    onCheckedChange={handleSelectAll}
+                    data-testid="checkbox-select-all"
+                  />
+                  <label htmlFor="select-all" className="text-sm cursor-pointer">
+                    Selecionar todos
+                  </label>
+                </div>
+                {someSelected && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={handleDeleteSelected}
+                    disabled={deleteMultipleMutation.isPending}
+                    data-testid="button-delete-selected"
+                  >
+                    {deleteMultipleMutation.isPending ? (
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                    ) : (
+                      <Trash2 className="w-4 h-4 mr-2" />
+                    )}
+                    Apagar {selectedIds.size} selecionado(s)
+                  </Button>
+                )}
+              </div>
+            )}
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -198,6 +278,11 @@ export default function AdminPdfsPage() {
                     data-testid={`pdf-item-${pdf.id}`}
                   >
                     <div className="flex items-center gap-3">
+                      <Checkbox
+                        checked={selectedIds.has(pdf.id)}
+                        onCheckedChange={(checked) => handleSelectOne(pdf.id, !!checked)}
+                        data-testid={`checkbox-pdf-${pdf.id}`}
+                      />
                       <FileText className="w-8 h-8 text-red-500" />
                       <div>
                         <p className="font-medium">{pdf.originalName}</p>
