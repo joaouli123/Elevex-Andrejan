@@ -7,31 +7,35 @@ import { useUser } from "@/hooks/use-auth";
 
 const PLANS = [
   {
-    name: "Free",
+    id: "free",
+    name: "Gratuito",
     price: "R$ 0",
-    features: ["5 diagnósticos/dia", "Acesso básico", "Suporte da comunidade"],
+    features: ["1 diagnóstico por dia", "1 dispositivo", "Acesso básico"],
     current: false,
     color: "bg-secondary"
   },
   {
+    id: "starter",
     name: "Iniciante",
-    price: "R$ 49,90",
-    features: ["50 diagnósticos/dia", "Acesso a manuais PDF", "Suporte prioritário"],
+    price: "R$ 9,99",
+    features: ["5 diagnósticos por dia", "1 dispositivo", "Suporte por e-mail"],
     current: false,
     color: "bg-blue-100 dark:bg-blue-900/20"
   },
   {
+    id: "pro",
     name: "Profissional",
-    price: "R$ 99,90",
-    features: ["Ilimitado", "Acesso completo à base", "Suporte WhatsApp", "Modo offline"],
-    current: true,
+    price: "R$ 19,99",
+    features: ["Diagnósticos ilimitados", "1 dispositivo", "Suporte prioritário"],
+    current: false,
     popular: true,
     color: "bg-primary/5 border-primary"
   },
   {
+    id: "enterprise",
     name: "Empresa",
-    price: "Sob consulta",
-    features: ["Múltiplos usuários", "Dashboard gerencial", "API dedicada", "Treinamento equipe"],
+    price: "R$ 99,99",
+    features: ["Diagnósticos ilimitados", "Até 5 usuários simultâneos", "Suporte dedicado", "Dashboard gerencial"],
     current: false,
     color: "bg-purple-50 dark:bg-purple-900/10"
   }
@@ -95,7 +99,7 @@ export default function PlansPage() {
                   variant={plan.popular ? "default" : "outline"}
                   onClick={() => handleSubscribe(plan.name)}
                 >
-                  {user?.plan === plan.name.toLowerCase() ? "Plano Atual" : "Assinar Agora"}
+                  {user?.plan === plan.id ? "Plano Atual" : "Assinar Agora"}
                 </Button>
               </CardFooter>
             </Card>
