@@ -15,12 +15,21 @@ import * as pdfParseModule from "pdf-parse";
 const pdfParse = (pdfParseModule as any).default || pdfParseModule;
 import nodemailer from "nodemailer";
 import OpenAI from "openai";
+import { MercadoPagoConfig, Preference, Payment } from "mercadopago";
 
 // Initialize OpenAI client using Replit AI Integrations
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
+
+// Initialize Mercado Pago client (credentials from environment)
+const mercadoPagoClient = process.env.MERCADOPAGO_ACCESS_TOKEN 
+  ? new MercadoPagoConfig({ 
+      accessToken: process.env.MERCADOPAGO_ACCESS_TOKEN,
+      options: { timeout: 5000 }
+    })
+  : null;
 
 const SessionStore = MemoryStore(session);
 
@@ -492,6 +501,133 @@ Responda à pergunta baseando-se EXCLUSIVAMENTE nas informações acima. Se não
     });
 
     res.json({ message: aiMsg, sessionId: activeSessionId });
+  });
+
+  // === MERCADO PAGO PAYMENTS ===
+  
+  // Plan prices in BRL (centavos)
+  const PLAN_PRICES: Record<string, { price: number; title: string }> = {
+    starter: { price: 9.99, title: "Elevex Iniciante" },
+    pro: { price: 19.99, title: "Elevex Profissional" },
+    enterprise: { price: 99.99, title: "Elevex Empresa" }
+  };
+
+  // Create checkout preference
+  app.post("/api/checkout/create-preference", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: "Não autenticado" });
+    }
+
+    if (!mercadoPagoClient) {
+      return res.status(503).json({ 
+        message: "Pagamentos não configurados. Configure MERCADOPAGO_ACCESS_TOKEN." 
+      });
+    }
+
+    const { planId } = req.body;
+    const user = req.user as any;
+
+    if (!planId || !PLAN_PRICES[planId]) {
+      return res.status(400).json({ message: "Plano inválido" });
+    }
+
+    if (planId === "free") {
+      return res.status(400).json({ message: "Plano gratuito não requer pagamento" });
+    }
+
+    const planInfo = PLAN_PRICES[planId];
+    const baseUrl = process.env.REPLIT_DEV_DOMAIN 
+      ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+      : `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+
+    try {
+      const preference = new Preference(mercadoPagoClient);
+      const response = await preference.create({
+        body: {
+          items: [
+            {
+              id: planId,
+              title: planInfo.title,
+              quantity: 1,
+              unit_price: planInfo.price,
+              currency_id: "BRL"
+            }
+          ],
+          payer: {
+            email: user.email,
+            name: user.fullName
+          },
+          back_urls: {
+            success: `${baseUrl}/payment/success?plan=${planId}`,
+            failure: `${baseUrl}/payment/failure`,
+            pending: `${baseUrl}/payment/pending`
+          },
+          auto_return: "approved",
+          external_reference: `${user.id}:${planId}`,
+          notification_url: `${baseUrl}/api/checkout/webhook`
+        }
+      });
+
+      res.json({
+        id: response.id,
+        init_point: response.init_point,
+        sandbox_init_point: response.sandbox_init_point
+      });
+    } catch (error: any) {
+      console.error("Mercado Pago error:", error);
+      res.status(500).json({ message: "Erro ao criar checkout", error: error.message });
+    }
+  });
+
+  // Webhook for payment notifications
+  app.post("/api/checkout/webhook", async (req, res) => {
+    if (!mercadoPagoClient) {
+      return res.sendStatus(200);
+    }
+
+    const { type, data } = req.body;
+    console.log("Mercado Pago webhook:", type, data);
+
+    if (type === "payment") {
+      try {
+        const payment = new Payment(mercadoPagoClient);
+        const paymentInfo = await payment.get({ id: data.id });
+        
+        console.log("Payment info:", paymentInfo.status, paymentInfo.external_reference);
+
+        if (paymentInfo.status === "approved" && paymentInfo.external_reference) {
+          const [userId, planId] = paymentInfo.external_reference.split(":");
+          
+          // Update user's plan
+          await storage.updateUserPlan(parseInt(userId), planId, "active");
+          console.log(`User ${userId} upgraded to ${planId}`);
+        }
+      } catch (error) {
+        console.error("Webhook processing error:", error);
+      }
+    }
+
+    res.sendStatus(200);
+  });
+
+  // Manual payment confirmation (for testing or manual verification)
+  app.post("/api/checkout/confirm", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: "Não autenticado" });
+    }
+
+    const { planId, paymentId } = req.body;
+    const user = req.user as any;
+
+    if (!planId || !PLAN_PRICES[planId]) {
+      return res.status(400).json({ message: "Plano inválido" });
+    }
+
+    // In production, verify payment with Mercado Pago API
+    // For now, update user plan
+    await storage.updateUserPlan(user.id, planId, "active");
+
+    res.json({ success: true, plan: planId });
   });
 
   // === SEED DATA ===

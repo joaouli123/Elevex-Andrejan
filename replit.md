@@ -72,7 +72,11 @@ Preferred communication style: Simple, everyday language.
 - **SMTP:** Configurable via `SMTP_HOST`, `SMTP_PORT` environment variables (defaults to Gmail SMTP)
 
 ### Payment Processing
-- **Mercado Pago:** Planned integration for recurring subscriptions (not yet implemented)
+- **Mercado Pago:** Integrated via official SDK (`mercadopago` npm package)
+  - Checkout Pro flow: Creates preference → Redirects to Mercado Pago → Returns to app
+  - Required secret: `MERCADOPAGO_ACCESS_TOKEN` (get from Mercado Pago Developer Portal)
+  - Webhook endpoint: `/api/checkout/webhook` for payment notifications
+  - Payment result pages: `/payment/success`, `/payment/failure`, `/payment/pending`
 
 ### Third-Party Libraries
 - **pdf-parse:** Extract text content from uploaded PDF documents

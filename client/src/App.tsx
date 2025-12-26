@@ -15,6 +15,7 @@ import PlansPage from "@/pages/plans";
 import SuggestionsPage from "@/pages/suggestions";
 import AdminDashboard from "@/pages/admin/dashboard";
 import AdminPdfsPage from "@/pages/admin-pdfs";
+import { PaymentSuccess, PaymentFailure, PaymentPending } from "@/pages/payment-result";
 import NotFound from "@/pages/not-found";
 
 // Guard Wrapper
@@ -89,6 +90,10 @@ function Router() {
       <Route path="/admin/pdfs">
         {() => <ProtectedRoute component={AdminPdfsPage} adminOnly />}
       </Route>
+
+      <Route path="/payment/success" component={PaymentSuccess} />
+      <Route path="/payment/failure" component={PaymentFailure} />
+      <Route path="/payment/pending" component={PaymentPending} />
 
       <Route component={NotFound} />
     </Switch>
