@@ -549,30 +549,34 @@ Retorne APENAS o JSON array, sem texto adicional. Se não encontrar problemas/so
       content: message
     });
 
-    // RAG Logic - Search in PDFs first, then fall back to knowledge base
+    // RAG Logic - Get all PDFs and knowledge base entries to provide context
+    const allPdfs = await storage.getPdfDocuments();
     const pdfResults = await storage.searchPdfContent(message);
     const knowledge = await storage.searchKnowledge(message);
     let responseContent = "Não encontrei essa informação específica nos manuais técnicos carregados. Por favor, tente reformular sua pergunta ou entre em contato com o suporte técnico.";
     
-    // Build context from PDFs
+    // Build context from PDFs - always include some content
     let pdfContext = "";
-    if (pdfResults.length > 0) {
+    const pdfsToUse = pdfResults.length > 0 ? pdfResults : allPdfs;
+    
+    if (pdfsToUse.length > 0) {
       // Get relevant snippets from multiple PDFs
-      for (const doc of pdfResults.slice(0, 3)) {
-        const searchTerms = message.toLowerCase().split(' ').filter(t => t.length > 2);
-        const lines = (doc.textContent || '').split('\n').filter(l => l.trim());
+      for (const doc of pdfsToUse.slice(0, 3)) {
+        if (!doc.textContent) continue;
         
-        // Find relevant lines
+        const searchTerms = message.toLowerCase().split(/\s+/).filter(t => t.length >= 2);
+        const lines = doc.textContent.split('\n').filter(l => l.trim());
+        
+        // Find relevant lines containing any search term
         const relevantLines = lines.filter(line => 
           searchTerms.some(term => line.toLowerCase().includes(term))
-        ).slice(0, 15);
+        ).slice(0, 20);
         
         if (relevantLines.length > 0) {
           pdfContext += `\n\n--- Manual: ${doc.originalName} ---\n${relevantLines.join('\n')}`;
         } else {
-          // Get context around keywords
-          const content = doc.textContent || '';
-          const snippet = content.substring(0, 2000);
+          // Get first part of content as general context
+          const snippet = doc.textContent.substring(0, 3000);
           pdfContext += `\n\n--- Manual: ${doc.originalName} ---\n${snippet}`;
         }
       }
@@ -581,47 +585,60 @@ Retorne APENAS o JSON array, sem texto adicional. Se não encontrar problemas/so
     // Build context from knowledge base
     let knowledgeContext = "";
     if (knowledge.length > 0) {
-      knowledgeContext = knowledge.slice(0, 3).map(k => 
+      knowledgeContext = knowledge.slice(0, 5).map(k => 
         `Marca: ${k.brand}, Modelo: ${k.model}\nProblema: ${k.problem}\nSolução: ${k.solution}`
       ).join('\n\n');
     }
     
-    // Use OpenAI to generate response if we have context
-    if (pdfContext || knowledgeContext) {
-      try {
-        const systemPrompt = `Você é o Elevex, um assistente técnico especializado em diagnóstico de elevadores. 
-Você DEVE responder APENAS com base nas informações fornecidas nos manuais técnicos e base de conhecimento abaixo.
-Se a informação solicitada não estiver presente nos documentos fornecidos, diga claramente que não encontrou essa informação específica nos manuais disponíveis.
-Responda sempre em português brasileiro de forma técnica mas acessível.
-Cite o nome do manual quando referenciar informações.`;
+    // Always use OpenAI to generate response - it behaves like ChatGPT
+    try {
+      const systemPrompt = `Você é o Elevex, um assistente técnico especializado em diagnóstico de elevadores, similar ao ChatGPT.
+Você é inteligente, prestativo e responde de forma conversacional.
 
-        const userPrompt = `Pergunta do técnico: ${message}
+INSTRUÇÕES IMPORTANTES:
+1. Analise CUIDADOSAMENTE todo o conteúdo dos manuais técnicos fornecidos abaixo.
+2. Busque por códigos de erro, siglas, termos técnicos que correspondam à pergunta.
+3. Se encontrar informação relevante, responda de forma clara e detalhada.
+4. Se NÃO encontrar a informação específica nos manuais, diga que não encontrou MAS tente ajudar com conhecimento geral de elevadores.
+5. Responda sempre em português brasileiro de forma técnica mas acessível.
+6. Seja conversacional e prestativo, como um especialista ajudando um colega.`;
 
-${pdfContext ? `CONTEÚDO DOS MANUAIS TÉCNICOS:${pdfContext}` : ''}
+      let userPrompt = `Pergunta do técnico: ${message}\n\n`;
+      
+      if (pdfContext) {
+        userPrompt += `CONTEÚDO DOS MANUAIS TÉCNICOS DISPONÍVEIS:\n${pdfContext}\n\n`;
+      }
+      
+      if (knowledgeContext) {
+        userPrompt += `BASE DE CONHECIMENTO TÉCNICO:\n${knowledgeContext}\n\n`;
+      }
+      
+      if (!pdfContext && !knowledgeContext) {
+        userPrompt += `NOTA: Não há manuais técnicos ou base de conhecimento cadastrados no sistema. Responda com seu conhecimento geral sobre elevadores.\n\n`;
+      }
+      
+      userPrompt += `Por favor, responda a pergunta acima da melhor forma possível. Seja útil e informativo.`;
 
-${knowledgeContext ? `BASE DE CONHECIMENTO TÉCNICO:\n${knowledgeContext}` : ''}
-
-Responda à pergunta baseando-se EXCLUSIVAMENTE nas informações acima. Se não encontrar a resposta, indique claramente.`;
-
-        const completion = await openai.chat.completions.create({
-          model: "gpt-4o",
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt }
-          ],
-          max_tokens: 1024,
-          temperature: 0.3
-        });
-        
-        responseContent = completion.choices[0]?.message?.content || responseContent;
-      } catch (error) {
-        console.error('OpenAI error:', error);
-        // Fallback to simple response if AI fails
-        if (pdfContext) {
-          responseContent = `Encontrei informações relevantes nos manuais:\n${pdfContext.substring(0, 1500)}`;
-        } else if (knowledgeContext) {
-          responseContent = `Baseado na base de conhecimento:\n\n${knowledgeContext}`;
-        }
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt }
+        ],
+        max_tokens: 1500,
+        temperature: 0.4
+      });
+      
+      responseContent = completion.choices[0]?.message?.content || responseContent;
+    } catch (error) {
+      console.error('OpenAI error:', error);
+      // Fallback to simple response if AI fails
+      if (pdfContext) {
+        responseContent = `Encontrei informações relevantes nos manuais:\n${pdfContext.substring(0, 1500)}`;
+      } else if (knowledgeContext) {
+        responseContent = `Baseado na base de conhecimento:\n\n${knowledgeContext}`;
+      } else {
+        responseContent = "Ocorreu um erro ao processar sua pergunta. Por favor, tente novamente.";
       }
     }
 

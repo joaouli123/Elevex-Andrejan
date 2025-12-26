@@ -229,10 +229,10 @@ export class DatabaseStorage implements IStorage {
       'ela', 'eles', 'elas', 'meu', 'minha', 'seu', 'sua', 'nosso'
     ]);
     
-    // Filter meaningful words (length > 2 and not stop words)
+    // Filter meaningful words (length >= 2 and not stop words)
     const words = query.toLowerCase()
       .split(/\s+/)
-      .filter(w => w.length > 2 && !stopWords.has(w));
+      .filter(w => w.length >= 2 && !stopWords.has(w));
     
     if (words.length === 0) {
       // If all words were filtered, return all PDFs for context
