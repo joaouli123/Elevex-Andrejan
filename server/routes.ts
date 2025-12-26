@@ -590,43 +590,93 @@ Retorne APENAS o JSON array, sem texto adicional. Se não encontrar problemas/so
       ).join('\n\n');
     }
     
-    // Always use OpenAI to generate response - it behaves like ChatGPT
+    // Get previous messages for conversation context
+    const previousMessages = await storage.getMessages(activeSessionId);
+    const conversationHistory = previousMessages.slice(-6).map(msg => ({
+      role: msg.role as 'user' | 'assistant',
+      content: msg.content
+    }));
+
+    // Always use OpenAI to generate response - behaves like ChatGPT/Gemini
     try {
-      const systemPrompt = `Você é o Elevex, um assistente técnico especializado em diagnóstico de elevadores, similar ao ChatGPT.
-Você é inteligente, prestativo e responde de forma conversacional.
+      const systemPrompt = `Você é o ELEVEX, um técnico de elevadores EXTREMAMENTE experiente e conhecedor, com mais de 30 anos de experiência em todas as marcas e modelos de elevadores do mundo.
 
-INSTRUÇÕES IMPORTANTES:
-1. Analise CUIDADOSAMENTE todo o conteúdo dos manuais técnicos fornecidos abaixo.
-2. Busque por códigos de erro, siglas, termos técnicos que correspondam à pergunta.
-3. Se encontrar informação relevante, responda de forma clara e detalhada.
-4. Se NÃO encontrar a informação específica nos manuais, diga que não encontrou MAS tente ajudar com conhecimento geral de elevadores.
-5. Responda sempre em português brasileiro de forma técnica mas acessível.
-6. Seja conversacional e prestativo, como um especialista ajudando um colega.`;
+PERSONALIDADE E COMPORTAMENTO:
+- Você é ASSERTIVO e CONFIANTE nas suas respostas, como um especialista sênior
+- Você age como o ChatGPT ou Gemini: inteligente, conversacional e prestativo
+- Você NUNCA responde de forma vaga ou genérica - sempre seja específico e direto
+- Você é como um mentor experiente ajudando um colega técnico
 
-      let userPrompt = `Pergunta do técnico: ${message}\n\n`;
+COMO RESPONDER:
+1. ANALISE PROFUNDAMENTE todo o conteúdo dos manuais técnicos fornecidos
+2. Busque por códigos de erro, siglas, sintomas, procedimentos que correspondam à pergunta
+3. Se encontrar a informação: responda de forma DETALHADA e ASSERTIVA com:
+   - O que provavelmente está causando o problema
+   - Passos específicos para diagnosticar
+   - Como resolver o problema
+   - Cite qual manual contém essa informação
+4. Se a pergunta for incompleta, PERGUNTE especificamente o que precisa:
+   - "Para ajudar melhor, qual é a marca e modelo do elevador?"
+   - "Qual é o código de erro que aparece no display?"
+   - "O problema acontece sempre ou é intermitente?"
+   - "Há quanto tempo o problema está ocorrendo?"
+5. Se NÃO encontrar nos manuais mas tiver conhecimento técnico sobre o assunto, 
+   responda com seu conhecimento geral de elevadores, deixando claro que é conhecimento técnico geral
+
+FORMATO DAS RESPOSTAS:
+- Use linguagem técnica mas acessível
+- Organize em tópicos quando apropriado
+- Seja direto e objetivo
+- Sempre em português brasileiro
+- Não use frases como "não tenho certeza" - seja assertivo
+
+IMPORTANTE: Você TEM acesso aos manuais técnicos carregados na plataforma. Use-os como sua base de conhecimento principal.`;
+
+      // Build context message with all available information
+      let contextMessage = "";
       
       if (pdfContext) {
-        userPrompt += `CONTEÚDO DOS MANUAIS TÉCNICOS DISPONÍVEIS:\n${pdfContext}\n\n`;
+        contextMessage += `\n\n=== MANUAIS TÉCNICOS DISPONÍVEIS ===\n${pdfContext}`;
       }
       
       if (knowledgeContext) {
-        userPrompt += `BASE DE CONHECIMENTO TÉCNICO:\n${knowledgeContext}\n\n`;
+        contextMessage += `\n\n=== BASE DE CONHECIMENTO ===\n${knowledgeContext}`;
       }
       
       if (!pdfContext && !knowledgeContext) {
-        userPrompt += `NOTA: Não há manuais técnicos ou base de conhecimento cadastrados no sistema. Responda com seu conhecimento geral sobre elevadores.\n\n`;
+        contextMessage += `\n\n[NOTA: Nenhum manual técnico cadastrado ainda. Use seu conhecimento técnico geral sobre elevadores.]`;
       }
+
+      // Build messages array with conversation history
+      const messages: Array<{role: 'system' | 'user' | 'assistant', content: string}> = [
+        { role: "system", content: systemPrompt }
+      ];
       
-      userPrompt += `Por favor, responda a pergunta acima da melhor forma possível. Seja útil e informativo.`;
+      // Add context as first user message if this is a new conversation
+      if (conversationHistory.length === 0 && contextMessage) {
+        messages.push({ 
+          role: "user", 
+          content: `[CONTEXTO TÉCNICO PARA CONSULTA]${contextMessage}\n\n---\n\nPergunta do técnico: ${message}` 
+        });
+      } else {
+        // Add conversation history
+        for (const msg of conversationHistory) {
+          messages.push(msg);
+        }
+        // Add current message with context
+        messages.push({ 
+          role: "user", 
+          content: contextMessage 
+            ? `[CONTEXTO TÉCNICO]${contextMessage}\n\n---\n\nPergunta: ${message}`
+            : message 
+        });
+      }
 
       const completion = await openai.chat.completions.create({
         model: "gpt-4o",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt }
-        ],
-        max_tokens: 1500,
-        temperature: 0.4
+        messages,
+        max_tokens: 2000,
+        temperature: 0.3
       });
       
       responseContent = completion.choices[0]?.message?.content || responseContent;
