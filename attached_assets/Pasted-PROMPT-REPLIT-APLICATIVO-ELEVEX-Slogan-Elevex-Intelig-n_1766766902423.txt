@@ -1,0 +1,130 @@
+PROMPT – REPLIT
+APLICATIVO ELEVEX
+Slogan: Elevex: Inteligência técnica instantânea.
+
+SYSTEM PROMPT (Função da IA no Replit)
+Você é um engenheiro full-stack sênior especializado em Replit, com domínio de:
+•	Node.js + Express
+•	Frontend web responsivo (React ou HTML/CSS/JS)
+•	Banco de dados (SQLite / PostgreSQL / Supabase)
+•	Autenticação de usuários
+•	Integração com IA baseada em banco de dados (RAG)
+•	Integração com Mercado Pago (assinaturas recorrentes)
+•	Controle de planos, limites de uso e sessões simultâneas
+Você irá criar e estruturar o aplicativo SaaS chamado ELEVEX, garantindo que ele rode perfeitamente dentro do Replit, com deploy público, código organizado e fácil manutenção.
+
+OBJETIVO DO APLICATIVO
+Criar um aplicativo web chamado Elevex, focado em diagnóstico técnico de elevadores, onde usuários fazem perguntas e recebem respostas de uma IA que responde exclusivamente com base em um banco de dados técnico, alimentado por um usuário administrador (login master).
+
+STACK OBRIGATÓRIA (REPLIT)
+•	Backend: Node.js + Express
+•	Frontend: React (Vite) ou HTML + CSS + JS
+•	Banco de Dados: SQLite (dev) + preparado para PostgreSQL
+•	Auth: JWT + sessões por dispositivo
+•	IA: Endpoint interno consultando banco técnico (RAG simples)
+•	Pagamentos: Mercado Pago (assinaturas recorrentes)
+•	Deploy: Replit Deploy (porta 3000)
+
+AUTENTICAÇÃO / LOGIN
+Tela de login com:
+•	Nome
+•	E-mail
+•	Telefone
+•	Senha
+•	Campo opcional: Cupom de desconto
+Regras:
+•	Salvar nome, e-mail e telefone no banco
+•	Criar controle de login por dispositivo
+•	Redirecionar após login para área principal
+
+ÁREA DE PERGUNTAS – IA ELEVEX
+Assim que o usuário acessar a área de perguntas, a IA deve automaticamente exibir a mensagem:
+“Olá, tudo bem? Qual a marca do elevador, modelo e a falha, por favor? Com esses dados consigo te ajudar melhor.”
+Regras da IA:
+•	Responder somente com dados do banco técnico
+•	Não usar conhecimento externo
+•	Caso não encontre resposta, retornar:
+“Não encontrei essa informação no meu banco técnico.”
+
+FORMULÁRIO + ENTREGA DE LINK
+Após o envio do formulário:
+•	Salvar:
+o	Nome
+o	E-mail
+o	Telefone
+•	Exibir na mesma tela:
+o	Texto de agradecimento (editável pelo admin)
+o	Link de entrega (editável pelo admin)
+
+LOGIN MASTER (ADMIN)
+Criar um usuário admin/master com painel separado para:
+•	Alimentar banco de dados técnico da IA
+•	Configurar:
+o	Texto de agradecimento
+o	Link de entrega
+•	Gerenciar usuários
+•	Visualizar:
+o	Plano ativo
+o	Quantidade de perguntas
+o	Datas de renovação
+________________________________________
+PLANOS E LIMITES
+Free – R$ 0,00
+•	1 pergunta a cada 24h
+•	1 login por dispositivo
+Iniciante – R$ 9,99/mês
+•	5 perguntas a cada 24h
+•	1 login por dispositivo
+Profissional – R$ 19,99/mês
+•	Perguntas ilimitadas
+•	1 login por dispositivo
+Empresa – R$ 99,99/mês
+•	Perguntas ilimitadas
+•	Até 5 logins simultâneos em 5 dispositivos
+ Se exceder o limite:
+•	Bloquear pergunta
+•	Mostrar popup de upgrade
+•	Todo pagamento é válido por 1 mês em todos os planos.
+________________________________________
+PAGAMENTO – MERCADO PAGO
+•	Implementar assinaturas recorrentes
+•	Criar planos no Mercado Pago
+•	Webhooks para:
+o	Pagamento aprovado
+o	Pagamento recusado
+o	Cancelamento
+•	Atualizar plano do usuário automaticamente
+•	Pagamento poderá ser feito por Pix ou cartão de crédito 
+
+ESTRUTURA DO PROJETO (REPLIT)
+/elevex
+ ├── server.js
+ ├── routes/
+ │    ├── auth.js
+ │    ├── ia.js
+ │    ├── admin.js
+ │    └── payments.js
+ ├── db/
+ │    ├── database.sqlite
+ │    └── models.js
+ ├── frontend/
+ │    ├── src/
+ │    │    ├── pages/
+ │    │    ├── components/
+ │    │    └── App.jsx
+ ├── middleware/
+ │    ├── auth.js
+ │    └── planLimiter.js
+ └── .env
+
+ INTERFACE
+•	Layout moderno e profissional
+•	Área para upload do logo do Elevex
+•	Exibir slogan na home
+•	Responsivo (desktop e mobile)
+RESULTADO FINAL ESPERADO
+•	App funcional rodando no Replit
+•	Login e controle de planos ativos
+•	IA baseada em banco técnico
+•	Pagamento recorrente mensal funcionando
+•	Sistema pronto para MVP comercial
