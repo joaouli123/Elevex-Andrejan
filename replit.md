@@ -47,6 +47,12 @@ Preferred communication style: Simple, everyday language.
 - JWT-based with device ID tracking (stored in localStorage)
 - Device limit enforcement per subscription plan
 - Role-based access control (user vs admin routes)
+- **Email Verification:** Required for all new user registrations (24-hour token expiration)
+  - Verification pending page with resend functionality
+  - Cryptographically secure tokens via `crypto.randomBytes()`
+- **Password Reset:** "Esqueci minha senha" feature on login page
+  - Sends secure temporary password via email
+  - User can login with temp password and change it afterward
 
 ### AI Integration
 - Responses generated exclusively from technical knowledge database
