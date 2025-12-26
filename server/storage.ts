@@ -1,10 +1,10 @@
 import { db } from "./db";
 import {
-  users, technicalKnowledge, chatSessions, messages, activeDevices,
+  users, technicalKnowledge, chatSessions, messages, activeDevices, pdfDocuments, suggestions,
   type User, type InsertUser, type TechnicalKnowledge, type InsertTechnicalKnowledge,
-  type ChatSession, type Message, type InsertMessage
+  type ChatSession, type Message, type InsertMessage, type PdfDocument, type Suggestion, type InsertSuggestion
 } from "@shared/schema";
-import { eq, and, desc, count } from "drizzle-orm";
+import { eq, and, desc, count, or, ilike } from "drizzle-orm";
 
 export interface IStorage {
   // User & Auth
@@ -34,6 +34,18 @@ export interface IStorage {
   
   // Admin
   getAllUsers(): Promise<User[]>;
+  
+  // PDF Documents
+  getPdfDocuments(): Promise<PdfDocument[]>;
+  getPdfDocument(id: number): Promise<PdfDocument | undefined>;
+  createPdfDocument(doc: { fileName: string; originalName: string; filePath: string; textContent?: string; fileSize?: number; uploadedBy: number }): Promise<PdfDocument>;
+  deletePdfDocument(id: number): Promise<void>;
+  searchPdfContent(query: string): Promise<PdfDocument[]>;
+  
+  // Suggestions
+  getSuggestions(): Promise<Suggestion[]>;
+  createSuggestion(suggestion: InsertSuggestion): Promise<Suggestion>;
+  updateSuggestionStatus(id: number, status: string): Promise<Suggestion>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -174,6 +186,51 @@ export class DatabaseStorage implements IStorage {
   // Admin
   async getAllUsers(): Promise<User[]> {
     return await db.select().from(users).orderBy(desc(users.createdAt));
+  }
+
+  // PDF Documents
+  async getPdfDocuments(): Promise<PdfDocument[]> {
+    return await db.select().from(pdfDocuments).orderBy(desc(pdfDocuments.createdAt));
+  }
+
+  async getPdfDocument(id: number): Promise<PdfDocument | undefined> {
+    const [doc] = await db.select().from(pdfDocuments).where(eq(pdfDocuments.id, id));
+    return doc;
+  }
+
+  async createPdfDocument(doc: { fileName: string; originalName: string; filePath: string; textContent?: string; fileSize?: number; uploadedBy: number }): Promise<PdfDocument> {
+    const [newDoc] = await db.insert(pdfDocuments).values(doc).returning();
+    return newDoc;
+  }
+
+  async deletePdfDocument(id: number): Promise<void> {
+    await db.delete(pdfDocuments).where(eq(pdfDocuments.id, id));
+  }
+
+  async searchPdfContent(query: string): Promise<PdfDocument[]> {
+    const lowerQuery = query.toLowerCase();
+    const allDocs = await this.getPdfDocuments();
+    return allDocs.filter(doc => 
+      doc.textContent && doc.textContent.toLowerCase().includes(lowerQuery)
+    );
+  }
+
+  // Suggestions
+  async getSuggestions(): Promise<Suggestion[]> {
+    return await db.select().from(suggestions).orderBy(desc(suggestions.createdAt));
+  }
+
+  async createSuggestion(suggestion: InsertSuggestion): Promise<Suggestion> {
+    const [newSuggestion] = await db.insert(suggestions).values(suggestion).returning();
+    return newSuggestion;
+  }
+
+  async updateSuggestionStatus(id: number, status: string): Promise<Suggestion> {
+    const [updated] = await db.update(suggestions)
+      .set({ status })
+      .where(eq(suggestions.id, id))
+      .returning();
+    return updated;
   }
 }
 

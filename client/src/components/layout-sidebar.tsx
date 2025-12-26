@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useUser, useLogout } from "@/hooks/use-auth";
-import { MessageSquare, Settings, CreditCard, LogOut, LayoutDashboard, Menu, X } from "lucide-react";
+import { MessageSquare, Settings, CreditCard, LogOut, LayoutDashboard, Menu, X, FileText, Lightbulb } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -44,8 +44,14 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
       <nav className="flex-1 p-4 overflow-y-auto">
         <NavItem href="/chat" icon={MessageSquare} label="Diagnóstico AI" onClick={() => setMobileOpen(false)} />
         <NavItem href="/plans" icon={CreditCard} label="Assinatura" onClick={() => setMobileOpen(false)} />
+        <NavItem href="/suggestions" icon={Lightbulb} label="Sugestões" onClick={() => setMobileOpen(false)} />
         {user?.role === 'admin' && (
-          <NavItem href="/admin" icon={LayoutDashboard} label="Admin" onClick={() => setMobileOpen(false)} />
+          <>
+            <div className="my-3 border-t border-border/50" />
+            <p className="px-4 mb-2 text-xs font-semibold text-muted-foreground uppercase">Administração</p>
+            <NavItem href="/admin" icon={LayoutDashboard} label="Dashboard" onClick={() => setMobileOpen(false)} />
+            <NavItem href="/admin/pdfs" icon={FileText} label="Manuais PDF" onClick={() => setMobileOpen(false)} />
+          </>
         )}
       </nav>
 

@@ -12,7 +12,9 @@ import LoginPage from "@/pages/auth/login";
 import RegisterPage from "@/pages/auth/register";
 import ChatPage from "@/pages/chat";
 import PlansPage from "@/pages/plans";
+import SuggestionsPage from "@/pages/suggestions";
 import AdminDashboard from "@/pages/admin/dashboard";
+import AdminPdfsPage from "@/pages/admin-pdfs";
 import NotFound from "@/pages/not-found";
 
 // Guard Wrapper
@@ -76,8 +78,16 @@ function Router() {
         {() => <ProtectedRoute component={PlansPage} />}
       </Route>
 
+      <Route path="/suggestions">
+        {() => <ProtectedRoute component={SuggestionsPage} />}
+      </Route>
+
       <Route path="/admin">
         {() => <ProtectedRoute component={AdminDashboard} adminOnly />}
+      </Route>
+
+      <Route path="/admin/pdfs">
+        {() => <ProtectedRoute component={AdminPdfsPage} adminOnly />}
       </Route>
 
       <Route component={NotFound} />

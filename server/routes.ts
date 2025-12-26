@@ -7,8 +7,53 @@ import session from "express-session";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
 import MemoryStore from "memorystore";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+// @ts-ignore - pdf-parse doesn't have proper ESM exports
+import * as pdfParseModule from "pdf-parse";
+const pdfParse = (pdfParseModule as any).default || pdfParseModule;
+import nodemailer from "nodemailer";
 
 const SessionStore = MemoryStore(session);
+
+// Multer setup for PDF uploads
+const pdfStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const uploadDir = path.join(process.cwd(), 'uploads', 'pdfs');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, uniqueSuffix + '-' + file.originalname);
+  }
+});
+
+const uploadPdf = multer({
+  storage: pdfStorage,
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype === 'application/pdf') {
+      cb(null, true);
+    } else {
+      cb(new Error('Apenas arquivos PDF são permitidos'));
+    }
+  },
+  limits: { fileSize: 50 * 1024 * 1024 } // 50MB limit
+});
+
+// Email transporter (configure with your SMTP settings)
+const emailTransporter = nodemailer.createTransport({
+  host: process.env.SMTP_HOST || 'smtp.gmail.com',
+  port: parseInt(process.env.SMTP_PORT || '587'),
+  secure: false,
+  auth: {
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+  },
+});
 
 export async function registerRoutes(
   httpServer: Server,
@@ -198,6 +243,123 @@ export async function registerRoutes(
     res.status(201).json(item);
   });
 
+  // === PDF DOCUMENTS ROUTES (ADMIN) ===
+
+  app.get('/api/admin/pdfs', isAdmin, async (req, res) => {
+    const pdfs = await storage.getPdfDocuments();
+    res.json(pdfs);
+  });
+
+  app.post('/api/admin/pdfs', isAdmin, uploadPdf.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: 'Nenhum arquivo enviado' });
+      }
+
+      // Extract text from PDF
+      const pdfBuffer = fs.readFileSync(req.file.path);
+      let textContent = '';
+      try {
+        const pdfData = await pdfParse(pdfBuffer);
+        textContent = pdfData.text;
+      } catch (parseErr) {
+        console.error('Error parsing PDF:', parseErr);
+      }
+
+      const doc = await storage.createPdfDocument({
+        fileName: req.file.filename,
+        originalName: req.file.originalname,
+        filePath: req.file.path,
+        textContent,
+        fileSize: req.file.size,
+        uploadedBy: (req.user as any).id
+      });
+
+      res.status(201).json(doc);
+    } catch (err) {
+      console.error('Upload error:', err);
+      res.status(500).json({ message: 'Erro ao fazer upload do arquivo' });
+    }
+  });
+
+  app.delete('/api/admin/pdfs/:id', isAdmin, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const doc = await storage.getPdfDocument(id);
+      if (!doc) {
+        return res.status(404).json({ message: 'Documento não encontrado' });
+      }
+
+      // Delete file from disk
+      if (fs.existsSync(doc.filePath)) {
+        fs.unlinkSync(doc.filePath);
+      }
+
+      await storage.deletePdfDocument(id);
+      res.status(204).send();
+    } catch (err) {
+      console.error('Delete error:', err);
+      res.status(500).json({ message: 'Erro ao deletar arquivo' });
+    }
+  });
+
+  // === SUGGESTIONS ROUTES ===
+
+  app.get('/api/suggestions', isAdmin, async (req, res) => {
+    const allSuggestions = await storage.getSuggestions();
+    res.json(allSuggestions);
+  });
+
+  app.post('/api/suggestions', isAuthenticated, async (req, res) => {
+    try {
+      const suggestionSchema = z.object({
+        subject: z.string().min(3, "Assunto deve ter pelo menos 3 caracteres").max(200),
+        message: z.string().min(10, "Mensagem deve ter pelo menos 10 caracteres").max(5000)
+      });
+      
+      const { subject, message } = suggestionSchema.parse(req.body);
+      const userId = (req.user as any).id;
+      const user = await storage.getUser(userId);
+
+      const suggestion = await storage.createSuggestion({
+        userId,
+        subject,
+        message
+      });
+
+      // Send email notification to admin
+      const adminEmail = process.env.ADMIN_EMAIL || 'admin@elevex.com';
+      try {
+        await emailTransporter.sendMail({
+          from: process.env.SMTP_USER || 'noreply@elevex.com',
+          to: adminEmail,
+          subject: `Nova Sugestão: ${subject}`,
+          html: `
+            <h2>Nova sugestão recebida</h2>
+            <p><strong>De:</strong> ${user?.fullName} (${user?.email})</p>
+            <p><strong>Assunto:</strong> ${subject}</p>
+            <p><strong>Mensagem:</strong></p>
+            <p>${message}</p>
+          `
+        });
+      } catch (emailErr) {
+        console.error('Email send error:', emailErr);
+        // Don't fail the request if email fails
+      }
+
+      res.status(201).json(suggestion);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      console.error('Suggestion error:', err);
+      res.status(500).json({ message: 'Erro ao enviar sugestão' });
+    }
+  });
+
   // === CHAT ROUTES ===
 
   app.get(api.chat.history.path, isAuthenticated, async (req, res) => {
@@ -231,22 +393,31 @@ export async function registerRoutes(
       content: message
     });
 
-    // RAG Logic
+    // RAG Logic - Search in PDFs first, then fall back to knowledge base
+    const pdfResults = await storage.searchPdfContent(message);
     const knowledge = await storage.searchKnowledge(message);
     let responseContent = "Não encontrei essa informação no meu banco técnico.";
     
-    if (knowledge.length > 0) {
-      // Build context from top matches
-      const context = knowledge.slice(0, 3).map(k => 
-        `Brand: ${k.brand}\nModel: ${k.model}\nProblem: ${k.problem}\nSolution: ${k.solution}`
-      ).join("\n---\n");
-
-      // Here we would call OpenAI if using an LLM to synthesize the answer
-      // For now, since we have the OpenAI integration, let's just assume we might use it.
-      // If we don't have an LLM call implemented here, we return the direct match or a formatted string.
-      // Given the requirement "IA baseada em banco técnico", simple matching might be rigid.
-      // Let's formulate a response using the first match for MVP or simulating synthesis.
+    if (pdfResults.length > 0) {
+      // Found in PDF documents - extract relevant context
+      const doc = pdfResults[0];
+      const searchTerms = message.toLowerCase().split(' ').filter(t => t.length > 3);
       
+      // Find relevant snippets from the PDF text
+      const lines = (doc.textContent || '').split('\n').filter(l => l.trim());
+      const relevantLines = lines.filter(line => 
+        searchTerms.some(term => line.toLowerCase().includes(term))
+      ).slice(0, 10);
+      
+      if (relevantLines.length > 0) {
+        responseContent = `Baseado no manual "${doc.originalName}":\n\n${relevantLines.join('\n')}`;
+      } else {
+        // Return first chunk of PDF text as context
+        const snippet = (doc.textContent || '').substring(0, 1000);
+        responseContent = `Encontrei informações no manual "${doc.originalName}". Contexto relevante:\n\n${snippet}...`;
+      }
+    } else if (knowledge.length > 0) {
+      // Fall back to knowledge base entries
       responseContent = `Baseado no meu banco técnico:\n\nProblema: ${knowledge[0].problem}\nSolução: ${knowledge[0].solution}`;
     }
 

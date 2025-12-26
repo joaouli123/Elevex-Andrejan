@@ -42,6 +42,26 @@ export const chatSessions = pgTable("chat_sessions", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const pdfDocuments = pgTable("pdf_documents", {
+  id: serial("id").primaryKey(),
+  fileName: text("file_name").notNull(),
+  originalName: text("original_name").notNull(),
+  filePath: text("file_path").notNull(),
+  textContent: text("text_content"), // Extracted text from PDF
+  fileSize: integer("file_size"),
+  uploadedBy: integer("uploaded_by").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const suggestions = pgTable("suggestions", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  subject: text("subject").notNull(),
+  message: text("message").notNull(),
+  status: text("status").default("pending").notNull(), // 'pending' | 'read' | 'replied'
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const messages = pgTable("messages", {
   id: serial("id").primaryKey(),
   sessionId: integer("session_id").notNull(),
@@ -93,6 +113,11 @@ export type TechnicalKnowledge = typeof technicalKnowledge.$inferSelect;
 export type InsertTechnicalKnowledge = z.infer<typeof insertTechnicalKnowledgeSchema>;
 export type ChatSession = typeof chatSessions.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+export type PdfDocument = typeof pdfDocuments.$inferSelect;
+export type Suggestion = typeof suggestions.$inferSelect;
+
+export const insertSuggestionSchema = createInsertSchema(suggestions).omit({ id: true, createdAt: true, status: true });
+export type InsertSuggestion = z.infer<typeof insertSuggestionSchema>;
 
 // Request types
 export type LoginRequest = {
