@@ -50,48 +50,80 @@ export default function AdminPdfsPage() {
   });
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
 
-    if (file.type !== "application/pdf") {
-      toast({
-        title: "Erro",
-        description: "Apenas arquivos PDF são permitidos.",
-        variant: "destructive",
-      });
+    const validFiles: File[] = [];
+    const maxSize = 2 * 1024 * 1024 * 1024; // 2GB
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (file.type !== "application/pdf") {
+        toast({
+          title: "Erro",
+          description: `"${file.name}" não é um arquivo PDF.`,
+          variant: "destructive",
+        });
+        continue;
+      }
+      if (file.size > maxSize) {
+        toast({
+          title: "Erro",
+          description: `"${file.name}" excede o limite de 2GB.`,
+          variant: "destructive",
+        });
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    if (validFiles.length === 0) {
+      e.target.value = "";
       return;
     }
 
     setUploading(true);
-    const formData = new FormData();
-    formData.append("file", file);
+    let successCount = 0;
+    let failCount = 0;
 
-    try {
-      const response = await fetch("/api/admin/pdfs", {
-        method: "POST",
-        body: formData,
-        credentials: "include",
-      });
+    for (const file of validFiles) {
+      const formData = new FormData();
+      formData.append("file", file);
 
-      if (!response.ok) {
-        throw new Error("Upload failed");
+      try {
+        const response = await fetch("/api/admin/pdfs", {
+          method: "POST",
+          body: formData,
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          throw new Error("Upload failed");
+        }
+        successCount++;
+      } catch (err) {
+        failCount++;
       }
+    }
 
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/pdfs"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/admin/pdfs"] });
+    
+    if (successCount > 0) {
       toast({
         title: "Sucesso",
-        description: `"${file.name}" foi carregado com sucesso.`,
+        description: `${successCount} arquivo(s) carregado(s) com sucesso.`,
       });
-    } catch (err) {
+    }
+    if (failCount > 0) {
       toast({
         title: "Erro",
-        description: "Falha ao carregar o PDF.",
+        description: `${failCount} arquivo(s) falharam ao carregar.`,
         variant: "destructive",
       });
-    } finally {
-      setUploading(false);
-      e.target.value = "";
     }
+
+    setUploading(false);
+    e.target.value = "";
   };
 
   const formatFileSize = (bytes: number | null) => {
@@ -123,6 +155,7 @@ export default function AdminPdfsPage() {
               <Input
                 type="file"
                 accept=".pdf"
+                multiple
                 onChange={handleFileUpload}
                 disabled={uploading}
                 className="max-w-md"
@@ -136,7 +169,7 @@ export default function AdminPdfsPage() {
               )}
             </div>
             <p className="text-sm text-muted-foreground mt-2">
-              Tamanho máximo: 50MB. O texto será extraído automaticamente para consulta.
+              Tamanho máximo: 2GB por arquivo. Você pode selecionar vários arquivos. O texto será extraído automaticamente para consulta.
             </p>
           </CardContent>
         </Card>

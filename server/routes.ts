@@ -41,7 +41,7 @@ const uploadPdf = multer({
       cb(new Error('Apenas arquivos PDF são permitidos'));
     }
   },
-  limits: { fileSize: 50 * 1024 * 1024 } // 50MB limit
+  limits: { fileSize: 2 * 1024 * 1024 * 1024 } // 2GB limit
 });
 
 // Email transporter (configure with your SMTP settings)
