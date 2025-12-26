@@ -10,6 +10,7 @@ import { Loader2 } from "lucide-react";
 import LandingPage from "@/pages/landing";
 import LoginPage from "@/pages/auth/login";
 import RegisterPage from "@/pages/auth/register";
+import VerifyPendingPage from "@/pages/auth/verify-pending";
 import ChatPage from "@/pages/chat";
 import PlansPage from "@/pages/plans";
 import SuggestionsPage from "@/pages/suggestions";
@@ -70,6 +71,8 @@ function Router() {
       <Route path="/register">
         {() => <PublicRoute component={RegisterPage} />}
       </Route>
+
+      <Route path="/verify-pending" component={VerifyPendingPage} />
 
       <Route path="/chat">
         {() => <ProtectedRoute component={ChatPage} />}

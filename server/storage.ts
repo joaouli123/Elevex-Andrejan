@@ -10,8 +10,15 @@ export interface IStorage {
   // User & Auth
   getUser(id: number): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
+  getUserByVerificationToken(token: string): Promise<User | undefined>;
+  getUserByPasswordResetToken(token: string): Promise<User | undefined>;
   createUser(user: InsertUser | FullInsertUser): Promise<User>;
   updateUserPlan(userId: number, plan: string, status: string): Promise<User>;
+  setEmailVerificationToken(userId: number, token: string, expires: Date): Promise<void>;
+  verifyUserEmail(userId: number): Promise<void>;
+  setPasswordResetToken(userId: number, token: string, expires: Date): Promise<void>;
+  updateUserPassword(userId: number, password: string): Promise<void>;
+  clearPasswordResetToken(userId: number): Promise<void>;
   
   // Device Management
   getActiveDevices(userId: number): Promise<string[]>;
@@ -72,6 +79,46 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     return updated;
+  }
+
+  async getUserByVerificationToken(token: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.emailVerificationToken, token));
+    return user;
+  }
+
+  async getUserByPasswordResetToken(token: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.passwordResetToken, token));
+    return user;
+  }
+
+  async setEmailVerificationToken(userId: number, token: string, expires: Date): Promise<void> {
+    await db.update(users)
+      .set({ emailVerificationToken: token, emailVerificationExpires: expires })
+      .where(eq(users.id, userId));
+  }
+
+  async verifyUserEmail(userId: number): Promise<void> {
+    await db.update(users)
+      .set({ emailVerified: true, emailVerificationToken: null, emailVerificationExpires: null })
+      .where(eq(users.id, userId));
+  }
+
+  async setPasswordResetToken(userId: number, token: string, expires: Date): Promise<void> {
+    await db.update(users)
+      .set({ passwordResetToken: token, passwordResetExpires: expires })
+      .where(eq(users.id, userId));
+  }
+
+  async updateUserPassword(userId: number, password: string): Promise<void> {
+    await db.update(users)
+      .set({ password })
+      .where(eq(users.id, userId));
+  }
+
+  async clearPasswordResetToken(userId: number): Promise<void> {
+    await db.update(users)
+      .set({ passwordResetToken: null, passwordResetExpires: null })
+      .where(eq(users.id, userId));
   }
 
   // Device Management

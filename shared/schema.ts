@@ -14,6 +14,11 @@ export const users = pgTable("users", {
   role: text("role").default("user").notNull(), // 'user' | 'admin'
   plan: text("plan").default("free").notNull(), // 'free' | 'starter' | 'pro' | 'enterprise'
   subscriptionStatus: text("subscription_status").default("active"),
+  emailVerified: boolean("email_verified").default(false),
+  emailVerificationToken: text("email_verification_token"),
+  emailVerificationExpires: timestamp("email_verification_expires"),
+  passwordResetToken: text("password_reset_token"),
+  passwordResetExpires: timestamp("password_reset_expires"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

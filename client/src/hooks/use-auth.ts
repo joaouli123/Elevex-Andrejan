@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type LoginRequest, type RegisterRequest } from "@shared/routes";
+import { api } from "@shared/routes";
 import { v4 as uuidv4 } from "uuid";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
@@ -34,7 +34,7 @@ export function useLogin() {
   const { toast } = useToast();
 
   return useMutation({
-    mutationFn: async ({ email, password }: Omit<LoginRequest, "deviceId">) => {
+    mutationFn: async ({ email, password }: { email: string; password: string }) => {
       const deviceId = getDeviceId();
       const res = await fetch(api.auth.login.path, {
         method: api.auth.login.method,
@@ -43,8 +43,16 @@ export function useLogin() {
       });
 
       if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
         if (res.status === 401) throw new Error("Credenciais inválidas");
-        if (res.status === 403) throw new Error("Limite de dispositivos atingido para sua conta");
+        if (res.status === 403) {
+          if (errorData.emailNotVerified) {
+            // Store email for resend verification
+            localStorage.setItem('elevex_pending_verification_email', errorData.email);
+            throw new Error("EMAIL_NOT_VERIFIED");
+          }
+          throw new Error(errorData.message || "Limite de dispositivos atingido para sua conta");
+        }
         throw new Error("Falha no login");
       }
       return api.auth.login.responses[200].parse(await res.json());
@@ -55,6 +63,10 @@ export function useLogin() {
       setLocation("/chat");
     },
     onError: (error: Error) => {
+      if (error.message === "EMAIL_NOT_VERIFIED") {
+        setLocation("/verify-pending");
+        return;
+      }
       toast({
         title: "Erro ao entrar",
         description: error.message,
@@ -65,12 +77,11 @@ export function useLogin() {
 }
 
 export function useRegister() {
-  const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
   return useMutation({
-    mutationFn: async (data: Omit<RegisterRequest, "deviceId">) => {
+    mutationFn: async (data: { email: string; password: string; fullName: string; phone: string; coupon?: string }) => {
       const deviceId = getDeviceId();
       const res = await fetch(api.auth.register.path, {
         method: api.auth.register.method,
@@ -82,12 +93,14 @@ export function useRegister() {
         if (res.status === 409) throw new Error("Este email já está cadastrado");
         throw new Error("Falha no cadastro");
       }
-      return api.auth.register.responses[201].parse(await res.json());
+      const result = await res.json();
+      // Store email for verification page
+      localStorage.setItem('elevex_pending_verification_email', data.email);
+      return result;
     },
-    onSuccess: (user) => {
-      queryClient.setQueryData([api.auth.me.path], user);
-      toast({ title: "Conta criada!", description: "Bem-vindo ao Elevex." });
-      setLocation("/chat");
+    onSuccess: () => {
+      toast({ title: "Conta criada!", description: "Verifique seu email para ativar sua conta." });
+      setLocation("/verify-pending");
     },
     onError: (error: Error) => {
       toast({
