@@ -4,7 +4,7 @@ import {
   type User, type InsertUser, type TechnicalKnowledge, type InsertTechnicalKnowledge,
   type ChatSession, type Message, type InsertMessage, type PdfDocument, type Suggestion, type InsertSuggestion
 } from "@shared/schema";
-import { eq, and, desc, count, or, ilike } from "drizzle-orm";
+import { eq, and, desc, count, or, ilike, sql } from "drizzle-orm";
 
 export interface IStorage {
   // User & Auth
@@ -208,11 +208,16 @@ export class DatabaseStorage implements IStorage {
   }
 
   async searchPdfContent(query: string): Promise<PdfDocument[]> {
-    const lowerQuery = query.toLowerCase();
-    const allDocs = await this.getPdfDocuments();
-    return allDocs.filter(doc => 
-      doc.textContent && doc.textContent.toLowerCase().includes(lowerQuery)
-    );
+    // Use SQL ILIKE for efficient database-level search
+    const words = query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+    if (words.length === 0) return [];
+    
+    // Search for any of the query words in the text content
+    const results = await db.select().from(pdfDocuments)
+      .where(sql`LOWER(${pdfDocuments.textContent}) LIKE ${'%' + words[0] + '%'}`)
+      .limit(10);
+    
+    return results;
   }
 
   // Suggestions

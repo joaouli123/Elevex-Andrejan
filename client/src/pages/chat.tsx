@@ -9,11 +9,35 @@ import { Card } from "@/components/ui/card";
 import { useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
+
+interface ChatHistorySession {
+  id: number;
+  title: string;
+  createdAt: string;
+}
 
 export default function ChatPage() {
   const [input, setInput] = useState("");
-  // In a real app, sessionId would come from URL params or selected history
-  const [sessionId, setSessionId] = useState<number | undefined>(undefined); 
+  const [sessionId, setSessionId] = useState<number | undefined>(() => {
+    // Try to restore sessionId from localStorage
+    const saved = localStorage.getItem('elevex_chat_session_id');
+    return saved ? parseInt(saved, 10) : undefined;
+  }); 
+  
+  // Fetch chat history to get the most recent session
+  const { data: chatHistory } = useQuery<ChatHistorySession[]>({
+    queryKey: ["/api/chat/history"],
+  });
+  
+  // On mount, if no saved sessionId, use the most recent session from history
+  useEffect(() => {
+    if (!sessionId && chatHistory && chatHistory.length > 0) {
+      const mostRecent = chatHistory[0];
+      setSessionId(mostRecent.id);
+      localStorage.setItem('elevex_chat_session_id', mostRecent.id.toString());
+    }
+  }, [chatHistory, sessionId]);
   
   const { data: sessionData, isLoading: isLoadingSession } = useChatSession(sessionId || null);
   const { mutate: sendMessage, isPending } = useSendMessage();
@@ -26,8 +50,8 @@ export default function ChatPage() {
   ]);
 
   useEffect(() => {
-    if (sessionData?.messages) {
-      // Merge initial greeting if needed, or just use server messages
+    if (sessionData?.messages && sessionData.messages.length > 0) {
+      // Use messages from the server
       setLocalMessages(sessionData.messages);
     }
   }, [sessionData]);
@@ -50,6 +74,8 @@ export default function ChatPage() {
       {
         onSuccess: (data) => {
           setSessionId(data.sessionId);
+          // Save sessionId to localStorage for persistence
+          localStorage.setItem('elevex_chat_session_id', data.sessionId.toString());
           // Append AI response
           setLocalMessages(prev => [...prev, { role: "assistant", content: data.message.content, id: data.message.id }]);
         },
