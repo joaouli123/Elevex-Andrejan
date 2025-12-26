@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type ChatRequest } from "@shared/routes";
+import { api } from "@shared/routes";
+import { type ChatRequest } from "@shared/schema";
 import { getDeviceId } from "./use-auth";
 import { useToast } from "@/hooks/use-toast";
 
