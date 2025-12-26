@@ -1,7 +1,7 @@
 import { db } from "./db";
 import {
   users, technicalKnowledge, chatSessions, messages, activeDevices, pdfDocuments, suggestions,
-  type User, type InsertUser, type TechnicalKnowledge, type InsertTechnicalKnowledge,
+  type User, type InsertUser, type FullInsertUser, type TechnicalKnowledge, type InsertTechnicalKnowledge,
   type ChatSession, type Message, type InsertMessage, type PdfDocument, type Suggestion, type InsertSuggestion
 } from "@shared/schema";
 import { eq, and, desc, count, or, ilike, sql } from "drizzle-orm";
@@ -10,7 +10,7 @@ export interface IStorage {
   // User & Auth
   getUser(id: number): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  createUser(user: InsertUser | FullInsertUser): Promise<User>;
   updateUserPlan(userId: number, plan: string, status: string): Promise<User>;
   
   // Device Management
@@ -28,6 +28,7 @@ export interface IStorage {
   createChatSession(userId: number, title?: string): Promise<ChatSession>;
   getChatSessions(userId: number): Promise<ChatSession[]>;
   getChatSession(id: number): Promise<ChatSession | undefined>;
+  getChatSessionForUser(sessionId: number, userId: number): Promise<ChatSession | undefined>;
   addMessage(message: InsertMessage): Promise<Message>;
   getMessages(sessionId: number): Promise<Message[]>;
   getMessageCount(userId: number, since: Date): Promise<number>;
@@ -60,8 +61,8 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async createUser(user: InsertUser): Promise<User> {
-    const [newUser] = await db.insert(users).values(user).returning();
+  async createUser(user: InsertUser | FullInsertUser): Promise<User> {
+    const [newUser] = await db.insert(users).values(user as any).returning();
     return newUser;
   }
 
@@ -146,6 +147,12 @@ export class DatabaseStorage implements IStorage {
     return session;
   }
 
+  async getChatSessionForUser(sessionId: number, userId: number): Promise<ChatSession | undefined> {
+    const [session] = await db.select().from(chatSessions)
+      .where(and(eq(chatSessions.id, sessionId), eq(chatSessions.userId, userId)));
+    return session;
+  }
+
   async addMessage(message: InsertMessage): Promise<Message> {
     const [msg] = await db.insert(messages).values(message).returning();
     return msg;
@@ -208,16 +215,49 @@ export class DatabaseStorage implements IStorage {
   }
 
   async searchPdfContent(query: string): Promise<PdfDocument[]> {
-    // Use SQL ILIKE for efficient database-level search
-    const words = query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
-    if (words.length === 0) return [];
+    // Portuguese stop words to filter out
+    const stopWords = new Set([
+      'de', 'da', 'do', 'das', 'dos', 'em', 'no', 'na', 'nos', 'nas', 
+      'um', 'uma', 'uns', 'umas', 'o', 'a', 'os', 'as', 'e', 'ou', 
+      'que', 'qual', 'quais', 'como', 'para', 'por', 'com', 'sem',
+      'quando', 'onde', 'porque', 'se', 'mas', 'mais', 'menos',
+      'muito', 'pouco', 'todo', 'toda', 'todos', 'todas', 'este',
+      'esta', 'estes', 'estas', 'esse', 'essa', 'esses', 'essas',
+      'aquele', 'aquela', 'aqueles', 'aquelas', 'isso', 'isto',
+      'ser', 'estar', 'ter', 'haver', 'fazer', 'poder', 'dever',
+      'querer', 'saber', 'ver', 'dar', 'ir', 'vir', 'sobre', 'ele',
+      'ela', 'eles', 'elas', 'meu', 'minha', 'seu', 'sua', 'nosso'
+    ]);
     
-    // Search for any of the query words in the text content
+    // Filter meaningful words (length > 2 and not stop words)
+    const words = query.toLowerCase()
+      .split(/\s+/)
+      .filter(w => w.length > 2 && !stopWords.has(w));
+    
+    if (words.length === 0) {
+      // If all words were filtered, return all PDFs for context
+      return await db.select().from(pdfDocuments).limit(5);
+    }
+    
+    // Build OR conditions for all words
+    const orConditions = words.map(word => 
+      sql`LOWER(${pdfDocuments.textContent}) LIKE ${'%' + word + '%'}`
+    );
+    
+    // Combine with OR logic - match any word
     const results = await db.select().from(pdfDocuments)
-      .where(sql`LOWER(${pdfDocuments.textContent}) LIKE ${'%' + words[0] + '%'}`)
+      .where(sql`(${sql.join(orConditions, sql` OR `)})`)
       .limit(10);
     
-    return results;
+    // Sort by relevance (count how many words match each document)
+    const scoredResults = results.map(doc => {
+      const content = (doc.textContent || '').toLowerCase();
+      const matchCount = words.filter(w => content.includes(w)).length;
+      return { doc, score: matchCount };
+    });
+    
+    scoredResults.sort((a, b) => b.score - a.score);
+    return scoredResults.map(r => r.doc);
   }
 
   // Suggestions

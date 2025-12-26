@@ -14,6 +14,13 @@ import fs from "fs";
 import * as pdfParseModule from "pdf-parse";
 const pdfParse = (pdfParseModule as any).default || pdfParseModule;
 import nodemailer from "nodemailer";
+import OpenAI from "openai";
+
+// Initialize OpenAI client using Replit AI Integrations
+const openai = new OpenAI({
+  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+});
 
 const SessionStore = MemoryStore(session);
 
@@ -164,12 +171,12 @@ export async function registerRoutes(
       }
 
       // Check device limits? Not on register, only on login/active use
-      // Create user
+      // Create user with default values for role, plan, and subscription status
       const user = await storage.createUser({
-        ...input,
-        role: 'user', // Default
-        plan: 'free',
-        subscriptionStatus: 'active'
+        email: input.email,
+        password: input.password,
+        fullName: input.fullName,
+        phone: input.phone
       });
 
       // Register device
@@ -381,7 +388,15 @@ export async function registerRoutes(
     const userId = (req.user as any).id;
 
     let activeSessionId = sessionId;
-    if (!activeSessionId) {
+    if (activeSessionId) {
+      // CRITICAL: Validate that the session belongs to the current user
+      const existingSession = await storage.getChatSessionForUser(activeSessionId, userId);
+      if (!existingSession) {
+        // Session doesn't exist or doesn't belong to this user - create a new one
+        const newSession = await storage.createChatSession(userId, message.substring(0, 30) + "...");
+        activeSessionId = newSession.id;
+      }
+    } else {
       const session = await storage.createChatSession(userId, message.substring(0, 30) + "...");
       activeSessionId = session.id;
     }
@@ -396,29 +411,77 @@ export async function registerRoutes(
     // RAG Logic - Search in PDFs first, then fall back to knowledge base
     const pdfResults = await storage.searchPdfContent(message);
     const knowledge = await storage.searchKnowledge(message);
-    let responseContent = "Não encontrei essa informação no meu banco técnico.";
+    let responseContent = "Não encontrei essa informação específica nos manuais técnicos carregados. Por favor, tente reformular sua pergunta ou entre em contato com o suporte técnico.";
     
+    // Build context from PDFs
+    let pdfContext = "";
     if (pdfResults.length > 0) {
-      // Found in PDF documents - extract relevant context
-      const doc = pdfResults[0];
-      const searchTerms = message.toLowerCase().split(' ').filter(t => t.length > 3);
-      
-      // Find relevant snippets from the PDF text
-      const lines = (doc.textContent || '').split('\n').filter(l => l.trim());
-      const relevantLines = lines.filter(line => 
-        searchTerms.some(term => line.toLowerCase().includes(term))
-      ).slice(0, 10);
-      
-      if (relevantLines.length > 0) {
-        responseContent = `Baseado no manual "${doc.originalName}":\n\n${relevantLines.join('\n')}`;
-      } else {
-        // Return first chunk of PDF text as context
-        const snippet = (doc.textContent || '').substring(0, 1000);
-        responseContent = `Encontrei informações no manual "${doc.originalName}". Contexto relevante:\n\n${snippet}...`;
+      // Get relevant snippets from multiple PDFs
+      for (const doc of pdfResults.slice(0, 3)) {
+        const searchTerms = message.toLowerCase().split(' ').filter(t => t.length > 2);
+        const lines = (doc.textContent || '').split('\n').filter(l => l.trim());
+        
+        // Find relevant lines
+        const relevantLines = lines.filter(line => 
+          searchTerms.some(term => line.toLowerCase().includes(term))
+        ).slice(0, 15);
+        
+        if (relevantLines.length > 0) {
+          pdfContext += `\n\n--- Manual: ${doc.originalName} ---\n${relevantLines.join('\n')}`;
+        } else {
+          // Get context around keywords
+          const content = doc.textContent || '';
+          const snippet = content.substring(0, 2000);
+          pdfContext += `\n\n--- Manual: ${doc.originalName} ---\n${snippet}`;
+        }
       }
-    } else if (knowledge.length > 0) {
-      // Fall back to knowledge base entries
-      responseContent = `Baseado no meu banco técnico:\n\nProblema: ${knowledge[0].problem}\nSolução: ${knowledge[0].solution}`;
+    }
+    
+    // Build context from knowledge base
+    let knowledgeContext = "";
+    if (knowledge.length > 0) {
+      knowledgeContext = knowledge.slice(0, 3).map(k => 
+        `Marca: ${k.brand}, Modelo: ${k.model}\nProblema: ${k.problem}\nSolução: ${k.solution}`
+      ).join('\n\n');
+    }
+    
+    // Use OpenAI to generate response if we have context
+    if (pdfContext || knowledgeContext) {
+      try {
+        const systemPrompt = `Você é o Elevex, um assistente técnico especializado em diagnóstico de elevadores. 
+Você DEVE responder APENAS com base nas informações fornecidas nos manuais técnicos e base de conhecimento abaixo.
+Se a informação solicitada não estiver presente nos documentos fornecidos, diga claramente que não encontrou essa informação específica nos manuais disponíveis.
+Responda sempre em português brasileiro de forma técnica mas acessível.
+Cite o nome do manual quando referenciar informações.`;
+
+        const userPrompt = `Pergunta do técnico: ${message}
+
+${pdfContext ? `CONTEÚDO DOS MANUAIS TÉCNICOS:${pdfContext}` : ''}
+
+${knowledgeContext ? `BASE DE CONHECIMENTO TÉCNICO:\n${knowledgeContext}` : ''}
+
+Responda à pergunta baseando-se EXCLUSIVAMENTE nas informações acima. Se não encontrar a resposta, indique claramente.`;
+
+        const completion = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt }
+          ],
+          max_tokens: 1024,
+          temperature: 0.3
+        });
+        
+        responseContent = completion.choices[0]?.message?.content || responseContent;
+      } catch (error) {
+        console.error('OpenAI error:', error);
+        // Fallback to simple response if AI fails
+        if (pdfContext) {
+          responseContent = `Encontrei informações relevantes nos manuais:\n${pdfContext.substring(0, 1500)}`;
+        } else if (knowledgeContext) {
+          responseContent = `Baseado na base de conhecimento:\n\n${knowledgeContext}`;
+        }
+      }
     }
 
     // Save AI response

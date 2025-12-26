@@ -102,6 +102,7 @@ export const messagesRelations = relations(messages, ({ one }) => ({
 // === BASE SCHEMAS ===
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, role: true, plan: true, subscriptionStatus: true });
+export const fullInsertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const insertTechnicalKnowledgeSchema = createInsertSchema(technicalKnowledge).omit({ id: true, createdAt: true });
 export const insertMessageSchema = createInsertSchema(messages).omit({ id: true, createdAt: true });
 
@@ -109,10 +110,12 @@ export const insertMessageSchema = createInsertSchema(messages).omit({ id: true,
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
+export type FullInsertUser = z.infer<typeof fullInsertUserSchema>;
 export type TechnicalKnowledge = typeof technicalKnowledge.$inferSelect;
 export type InsertTechnicalKnowledge = z.infer<typeof insertTechnicalKnowledgeSchema>;
 export type ChatSession = typeof chatSessions.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+export type InsertMessage = z.infer<typeof insertMessageSchema>;
 export type PdfDocument = typeof pdfDocuments.$inferSelect;
 export type Suggestion = typeof suggestions.$inferSelect;
 
