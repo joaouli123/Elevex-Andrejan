@@ -610,24 +610,33 @@ Responda à pergunta baseando-se EXCLUSIVAMENTE nas informações acima. Se não
     res.sendStatus(200);
   });
 
-  // Manual payment confirmation (for testing or manual verification)
+  // Admin-only manual payment confirmation (for testing or manual verification)
   app.post("/api/checkout/confirm", async (req, res) => {
     if (!req.isAuthenticated()) {
       return res.status(401).json({ message: "Não autenticado" });
     }
 
-    const { planId, paymentId } = req.body;
     const user = req.user as any;
+    
+    // Only admins can manually confirm payments
+    if (user.role !== 'admin') {
+      return res.status(403).json({ message: "Acesso negado. Apenas administradores." });
+    }
+
+    const { userId, planId } = req.body;
 
     if (!planId || !PLAN_PRICES[planId]) {
       return res.status(400).json({ message: "Plano inválido" });
     }
 
-    // In production, verify payment with Mercado Pago API
-    // For now, update user plan
-    await storage.updateUserPlan(user.id, planId, "active");
+    if (!userId) {
+      return res.status(400).json({ message: "ID do usuário é obrigatório" });
+    }
 
-    res.json({ success: true, plan: planId });
+    // Admin manually updates user's plan
+    await storage.updateUserPlan(userId, planId, "active");
+
+    res.json({ success: true, plan: planId, userId });
   });
 
   // === SEED DATA ===
