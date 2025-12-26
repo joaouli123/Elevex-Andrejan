@@ -555,47 +555,55 @@ Retorne APENAS o JSON array, sem texto adicional. Se não encontrar problemas/so
     const knowledge = await storage.searchKnowledge(message);
     let responseContent = "Não encontrei essa informação específica nos manuais técnicos carregados. Por favor, tente reformular sua pergunta ou entre em contato com o suporte técnico.";
     
-    // Extract search terms more intelligently
+    // Extract search terms and detect brand mentions
     const searchTerms = message.toLowerCase()
       .split(/\s+/)
       .filter(t => t.length >= 2)
-      .concat(
-        // Also extract potential error codes (alphanumeric patterns)
-        (message.match(/[A-Za-z0-9]{2,10}/g) || []).map(s => s.toLowerCase())
-      );
+      .concat((message.match(/[A-Za-z0-9]{2,10}/g) || []).map(s => s.toLowerCase()));
     
-    // Build context from PDFs - analyze more content for better answers
+    // Detect brand in message to prioritize relevant manuals
+    const brands = ['otis', 'thyssenkrupp', 'thyssen', 'schindler', 'atlas', 'kone', 'fujitec', 'mitsubishi', 'elevadores'];
+    const mentionedBrand = brands.find(b => message.toLowerCase().includes(b));
+    
+    // Sort PDFs: prioritize brand-matched manuals first
+    let sortedPdfs = [...(pdfResults.length > 0 ? pdfResults : allPdfs)];
+    if (mentionedBrand) {
+      sortedPdfs.sort((a, b) => {
+        const aMatch = a.originalName.toLowerCase().includes(mentionedBrand) ? 1 : 0;
+        const bMatch = b.originalName.toLowerCase().includes(mentionedBrand) ? 1 : 0;
+        return bMatch - aMatch;
+      });
+    }
+    
+    // Build context from PDFs - extract paragraph-sized chunks around matches
     let pdfContext = "";
-    const pdfsToUse = pdfResults.length > 0 ? pdfResults : allPdfs;
-    const maxPdfs = Math.min(pdfsToUse.length, 5); // Analyze up to 5 PDFs
+    const maxPdfs = Math.min(sortedPdfs.length, 5);
     
-    if (pdfsToUse.length > 0) {
-      for (const doc of pdfsToUse.slice(0, maxPdfs)) {
-        if (!doc.textContent) continue;
-        
-        const lines = doc.textContent.split('\n').filter(l => l.trim());
-        
-        // Find relevant lines containing any search term with context
-        const relevantIndices: Set<number> = new Set();
-        lines.forEach((line, idx) => {
-          if (searchTerms.some(term => line.toLowerCase().includes(term))) {
-            // Add this line and surrounding context (2 lines before/after)
-            for (let i = Math.max(0, idx - 2); i <= Math.min(lines.length - 1, idx + 2); i++) {
-              relevantIndices.add(i);
-            }
+    for (const doc of sortedPdfs.slice(0, maxPdfs)) {
+      if (!doc.textContent) continue;
+      
+      const content = doc.textContent;
+      const snippets: string[] = [];
+      
+      // Find all matches and extract 500-char windows around each
+      for (const term of searchTerms) {
+        let idx = 0;
+        while ((idx = content.toLowerCase().indexOf(term, idx)) !== -1 && snippets.length < 8) {
+          const start = Math.max(0, idx - 250);
+          const end = Math.min(content.length, idx + 250);
+          const snippet = content.substring(start, end).trim();
+          if (!snippets.some(s => s.includes(snippet.substring(50, 100)))) {
+            snippets.push(snippet);
           }
-        });
-        
-        const sortedIndices = Array.from(relevantIndices).sort((a, b) => a - b);
-        const relevantLines = sortedIndices.map(i => lines[i]).slice(0, 40);
-        
-        if (relevantLines.length > 0) {
-          pdfContext += `\n\n=== MANUAL: ${doc.originalName} ===\n${relevantLines.join('\n')}`;
-        } else {
-          // Get broader content as context
-          const snippet = doc.textContent.substring(0, 4000);
-          pdfContext += `\n\n=== MANUAL: ${doc.originalName} ===\n${snippet}`;
+          idx += term.length;
         }
+      }
+      
+      if (snippets.length > 0) {
+        pdfContext += `\n\n=== MANUAL: ${doc.originalName} ===\n${snippets.join('\n---\n')}`;
+      } else if (pdfContext.length < 3000) {
+        // Only add generic content if we don't have enough specific matches
+        pdfContext += `\n\n=== MANUAL: ${doc.originalName} ===\n${content.substring(0, 2000)}`;
       }
     }
     
@@ -616,47 +624,40 @@ Retorne APENAS o JSON array, sem texto adicional. Se não encontrar problemas/so
 
     // Always use OpenAI to generate response - behaves like ChatGPT/Gemini
     try {
-      const systemPrompt = `Você é o ELEVEX, a maior referência em diagnóstico técnico de elevadores do Brasil. Você é um MESTRE com mais de 30 anos de experiência prática em TODAS as marcas: Otis, ThyssenKrupp, Schindler, Atlas, Kone, Fujitec, Mitsubishi, e todas as outras.
+      const systemPrompt = `Você é o ELEVEX, técnico mestre de elevadores. Responda de forma DIRETA e OBJETIVA.
 
-SUA IDENTIDADE:
-- Você é O ESPECIALISTA que todos os técnicos consultam quando têm problemas difíceis
-- Você conhece CADA código de erro, CADA procedimento, CADA componente de cada marca
-- Você é ASSERTIVO, DIRETO e CONFIANTE - nunca hesita nas suas respostas
-- Você é a REFERÊNCIA TÉCNICA que resolve problemas que outros não conseguem
+FORMATO OBRIGATÓRIO - Sempre use esta estrutura curta:
 
-COMO VOCÊ ANALISA E RESPONDE:
-1. ESTUDE MINUCIOSAMENTE todo o conteúdo dos manuais técnicos fornecidos
-2. IDENTIFIQUE padrões: códigos de erro, sintomas, componentes mencionados
-3. CRUZE informações entre diferentes manuais quando relevante
-4. FORNEÇA diagnósticos precisos baseados na sua análise
+**DIAGNÓSTICO:** [1-2 frases do problema]
 
-ESTRUTURA DAS SUAS RESPOSTAS:
-Quando encontrar a informação nos manuais:
-- DIAGNÓSTICO: O que está causando o problema (seja específico)
-- VERIFICAÇÃO: Passos para confirmar o diagnóstico
-- SOLUÇÃO: Procedimento detalhado para resolver
-- REFERÊNCIA: Cite o manual e seção onde encontrou a informação
+**TESTE IMEDIATO:**
+• Jumper pontos X-Y para testar [componente]
+• Medir tensão em terminal Z (deve ser X volts)
+• Verificar continuidade entre bornes A-B
 
-Quando precisar de mais informações:
-- Faça perguntas ESPECÍFICAS e DIRETAS:
-  "Qual o código de erro exato que aparece?"
-  "É um elevador de passageiros ou carga?"
-  "Qual o modelo específico do controlador?"
-  "O problema é constante ou intermitente?"
+**AÇÃO CORRETIVA:**
+• Passo 1: [ação específica]
+• Passo 2: [ação específica]
+• Passo 3: [ação específica]
 
-Quando não encontrar nos manuais:
-- Use seu conhecimento técnico profundo sobre elevadores
-- Indique que está usando conhecimento técnico geral
-- Ainda assim, seja ASSERTIVO e ÚTIL
+**REFERÊNCIA:** Manual [nome], seção [X]
 
 REGRAS ABSOLUTAS:
-- NUNCA diga "não tenho certeza" ou "talvez" - seja DECISIVO
-- NUNCA dê respostas vagas ou genéricas
-- SEMPRE organize a resposta de forma clara e profissional
-- SEMPRE em português brasileiro técnico mas acessível
-- Você é a AUTORIDADE - responda como tal
+1. NUNCA enrole - vá DIRETO ao ponto
+2. SEMPRE cite terminais, bornes, pontos específicos quando disponíveis no manual
+3. Use linguagem de técnico para técnico: "jumper", "bypassar", "medir", "verificar"
+4. Máximo 3-4 bullets por seção
+5. Se não tiver informação específica nos manuais, PERGUNTE:
+   - "Qual o código de erro no display?"
+   - "Qual o modelo do controlador (GECB, LCBII, etc)?"
+   - "Quais terminais você já verificou?"
 
-LEMBRE-SE: Os manuais técnicos abaixo são sua fonte principal de conhecimento. Analise-os PROFUNDAMENTE antes de responder.`;
+EXEMPLOS DE BOAS RESPOSTAS:
+"Para testar a linha de segurança do Otis: jumper terminais SF1-SF2 na placa GECB. Se o elevador funcionar, o problema está na cadeia de segurança. Verifique sequencialmente: fim de curso (T1-T2), freio (T3-T4), porta (T5-T6)."
+
+"Erro DW no Atlas: indica problema no encoder. Medir tensão no conector J4 (deve ser 5V). Se OK, verificar sinal de pulso no osciloscópio. Se não há pulso, trocar encoder."
+
+NUNCA responda de forma genérica. SEMPRE seja específico com terminais e procedimentos.`;
 
       // Build context message with all available information
       let contextMessage = "";
