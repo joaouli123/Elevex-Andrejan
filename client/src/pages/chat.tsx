@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import SidebarLayout from "@/components/layout-sidebar";
 import { useChatSession, useSendMessage } from "@/hooks/use-chat";
+import { useUser } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Send, Bot, User, AlertCircle, Loader2 } from "lucide-react";
@@ -18,26 +19,43 @@ interface ChatHistorySession {
 }
 
 export default function ChatPage() {
+  const { data: user } = useUser();
   const [input, setInput] = useState("");
-  const [sessionId, setSessionId] = useState<number | undefined>(() => {
-    // Try to restore sessionId from localStorage
-    const saved = localStorage.getItem('elevex_chat_session_id');
-    return saved ? parseInt(saved, 10) : undefined;
-  }); 
   
-  // Fetch chat history to get the most recent session
+  // Use user-specific localStorage key for session isolation
+  const getSessionStorageKey = () => user ? `elevex_chat_session_${user.id}` : null;
+  
+  const [sessionId, setSessionId] = useState<number | undefined>(undefined);
+  
+  // Load sessionId from user-specific localStorage when user changes
+  useEffect(() => {
+    if (user) {
+      const key = `elevex_chat_session_${user.id}`;
+      const saved = localStorage.getItem(key);
+      if (saved) {
+        setSessionId(parseInt(saved, 10));
+      } else {
+        setSessionId(undefined);
+      }
+    } else {
+      setSessionId(undefined);
+    }
+  }, [user?.id]);
+  
+  // Fetch chat history to get the most recent session (filtered by backend for this user)
   const { data: chatHistory } = useQuery<ChatHistorySession[]>({
     queryKey: ["/api/chat/history"],
+    enabled: !!user,
   });
   
   // On mount, if no saved sessionId, use the most recent session from history
   useEffect(() => {
-    if (!sessionId && chatHistory && chatHistory.length > 0) {
+    if (user && !sessionId && chatHistory && chatHistory.length > 0) {
       const mostRecent = chatHistory[0];
       setSessionId(mostRecent.id);
-      localStorage.setItem('elevex_chat_session_id', mostRecent.id.toString());
+      localStorage.setItem(`elevex_chat_session_${user.id}`, mostRecent.id.toString());
     }
-  }, [chatHistory, sessionId]);
+  }, [chatHistory, sessionId, user?.id]);
   
   const { data: sessionData, isLoading: isLoadingSession } = useChatSession(sessionId || null);
   const { mutate: sendMessage, isPending } = useSendMessage();
@@ -48,6 +66,13 @@ export default function ChatPage() {
   const [localMessages, setLocalMessages] = useState<Array<{ role: string, content: string, id?: number }>>([
     { role: "assistant", content: "Olá, tudo bem? Qual a marca do elevador, modelo e a falha, por favor?", id: 0 }
   ]);
+
+  // Reset messages when user changes (logout/login)
+  useEffect(() => {
+    setLocalMessages([
+      { role: "assistant", content: "Olá, tudo bem? Qual a marca do elevador, modelo e a falha, por favor?", id: 0 }
+    ]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (sessionData?.messages && sessionData.messages.length > 0) {
@@ -74,8 +99,10 @@ export default function ChatPage() {
       {
         onSuccess: (data) => {
           setSessionId(data.sessionId);
-          // Save sessionId to localStorage for persistence
-          localStorage.setItem('elevex_chat_session_id', data.sessionId.toString());
+          // Save sessionId to user-specific localStorage for persistence
+          if (user) {
+            localStorage.setItem(`elevex_chat_session_${user.id}`, data.sessionId.toString());
+          }
           // Append AI response
           setLocalMessages(prev => [...prev, { role: "assistant", content: data.message.content, id: data.message.id }]);
         },
