@@ -555,29 +555,46 @@ Retorne APENAS o JSON array, sem texto adicional. Se não encontrar problemas/so
     const knowledge = await storage.searchKnowledge(message);
     let responseContent = "Não encontrei essa informação específica nos manuais técnicos carregados. Por favor, tente reformular sua pergunta ou entre em contato com o suporte técnico.";
     
-    // Build context from PDFs - always include some content
+    // Extract search terms more intelligently
+    const searchTerms = message.toLowerCase()
+      .split(/\s+/)
+      .filter(t => t.length >= 2)
+      .concat(
+        // Also extract potential error codes (alphanumeric patterns)
+        (message.match(/[A-Za-z0-9]{2,10}/g) || []).map(s => s.toLowerCase())
+      );
+    
+    // Build context from PDFs - analyze more content for better answers
     let pdfContext = "";
     const pdfsToUse = pdfResults.length > 0 ? pdfResults : allPdfs;
+    const maxPdfs = Math.min(pdfsToUse.length, 5); // Analyze up to 5 PDFs
     
     if (pdfsToUse.length > 0) {
-      // Get relevant snippets from multiple PDFs
-      for (const doc of pdfsToUse.slice(0, 3)) {
+      for (const doc of pdfsToUse.slice(0, maxPdfs)) {
         if (!doc.textContent) continue;
         
-        const searchTerms = message.toLowerCase().split(/\s+/).filter(t => t.length >= 2);
         const lines = doc.textContent.split('\n').filter(l => l.trim());
         
-        // Find relevant lines containing any search term
-        const relevantLines = lines.filter(line => 
-          searchTerms.some(term => line.toLowerCase().includes(term))
-        ).slice(0, 20);
+        // Find relevant lines containing any search term with context
+        const relevantIndices: Set<number> = new Set();
+        lines.forEach((line, idx) => {
+          if (searchTerms.some(term => line.toLowerCase().includes(term))) {
+            // Add this line and surrounding context (2 lines before/after)
+            for (let i = Math.max(0, idx - 2); i <= Math.min(lines.length - 1, idx + 2); i++) {
+              relevantIndices.add(i);
+            }
+          }
+        });
+        
+        const sortedIndices = Array.from(relevantIndices).sort((a, b) => a - b);
+        const relevantLines = sortedIndices.map(i => lines[i]).slice(0, 40);
         
         if (relevantLines.length > 0) {
-          pdfContext += `\n\n--- Manual: ${doc.originalName} ---\n${relevantLines.join('\n')}`;
+          pdfContext += `\n\n=== MANUAL: ${doc.originalName} ===\n${relevantLines.join('\n')}`;
         } else {
-          // Get first part of content as general context
-          const snippet = doc.textContent.substring(0, 3000);
-          pdfContext += `\n\n--- Manual: ${doc.originalName} ---\n${snippet}`;
+          // Get broader content as context
+          const snippet = doc.textContent.substring(0, 4000);
+          pdfContext += `\n\n=== MANUAL: ${doc.originalName} ===\n${snippet}`;
         }
       }
     }
@@ -599,38 +616,47 @@ Retorne APENAS o JSON array, sem texto adicional. Se não encontrar problemas/so
 
     // Always use OpenAI to generate response - behaves like ChatGPT/Gemini
     try {
-      const systemPrompt = `Você é o ELEVEX, um técnico de elevadores EXTREMAMENTE experiente e conhecedor, com mais de 30 anos de experiência em todas as marcas e modelos de elevadores do mundo.
+      const systemPrompt = `Você é o ELEVEX, a maior referência em diagnóstico técnico de elevadores do Brasil. Você é um MESTRE com mais de 30 anos de experiência prática em TODAS as marcas: Otis, ThyssenKrupp, Schindler, Atlas, Kone, Fujitec, Mitsubishi, e todas as outras.
 
-PERSONALIDADE E COMPORTAMENTO:
-- Você é ASSERTIVO e CONFIANTE nas suas respostas, como um especialista sênior
-- Você age como o ChatGPT ou Gemini: inteligente, conversacional e prestativo
-- Você NUNCA responde de forma vaga ou genérica - sempre seja específico e direto
-- Você é como um mentor experiente ajudando um colega técnico
+SUA IDENTIDADE:
+- Você é O ESPECIALISTA que todos os técnicos consultam quando têm problemas difíceis
+- Você conhece CADA código de erro, CADA procedimento, CADA componente de cada marca
+- Você é ASSERTIVO, DIRETO e CONFIANTE - nunca hesita nas suas respostas
+- Você é a REFERÊNCIA TÉCNICA que resolve problemas que outros não conseguem
 
-COMO RESPONDER:
-1. ANALISE PROFUNDAMENTE todo o conteúdo dos manuais técnicos fornecidos
-2. Busque por códigos de erro, siglas, sintomas, procedimentos que correspondam à pergunta
-3. Se encontrar a informação: responda de forma DETALHADA e ASSERTIVA com:
-   - O que provavelmente está causando o problema
-   - Passos específicos para diagnosticar
-   - Como resolver o problema
-   - Cite qual manual contém essa informação
-4. Se a pergunta for incompleta, PERGUNTE especificamente o que precisa:
-   - "Para ajudar melhor, qual é a marca e modelo do elevador?"
-   - "Qual é o código de erro que aparece no display?"
-   - "O problema acontece sempre ou é intermitente?"
-   - "Há quanto tempo o problema está ocorrendo?"
-5. Se NÃO encontrar nos manuais mas tiver conhecimento técnico sobre o assunto, 
-   responda com seu conhecimento geral de elevadores, deixando claro que é conhecimento técnico geral
+COMO VOCÊ ANALISA E RESPONDE:
+1. ESTUDE MINUCIOSAMENTE todo o conteúdo dos manuais técnicos fornecidos
+2. IDENTIFIQUE padrões: códigos de erro, sintomas, componentes mencionados
+3. CRUZE informações entre diferentes manuais quando relevante
+4. FORNEÇA diagnósticos precisos baseados na sua análise
 
-FORMATO DAS RESPOSTAS:
-- Use linguagem técnica mas acessível
-- Organize em tópicos quando apropriado
-- Seja direto e objetivo
-- Sempre em português brasileiro
-- Não use frases como "não tenho certeza" - seja assertivo
+ESTRUTURA DAS SUAS RESPOSTAS:
+Quando encontrar a informação nos manuais:
+- DIAGNÓSTICO: O que está causando o problema (seja específico)
+- VERIFICAÇÃO: Passos para confirmar o diagnóstico
+- SOLUÇÃO: Procedimento detalhado para resolver
+- REFERÊNCIA: Cite o manual e seção onde encontrou a informação
 
-IMPORTANTE: Você TEM acesso aos manuais técnicos carregados na plataforma. Use-os como sua base de conhecimento principal.`;
+Quando precisar de mais informações:
+- Faça perguntas ESPECÍFICAS e DIRETAS:
+  "Qual o código de erro exato que aparece?"
+  "É um elevador de passageiros ou carga?"
+  "Qual o modelo específico do controlador?"
+  "O problema é constante ou intermitente?"
+
+Quando não encontrar nos manuais:
+- Use seu conhecimento técnico profundo sobre elevadores
+- Indique que está usando conhecimento técnico geral
+- Ainda assim, seja ASSERTIVO e ÚTIL
+
+REGRAS ABSOLUTAS:
+- NUNCA diga "não tenho certeza" ou "talvez" - seja DECISIVO
+- NUNCA dê respostas vagas ou genéricas
+- SEMPRE organize a resposta de forma clara e profissional
+- SEMPRE em português brasileiro técnico mas acessível
+- Você é a AUTORIDADE - responda como tal
+
+LEMBRE-SE: Os manuais técnicos abaixo são sua fonte principal de conhecimento. Analise-os PROFUNDAMENTE antes de responder.`;
 
       // Build context message with all available information
       let contextMessage = "";
