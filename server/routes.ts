@@ -347,6 +347,110 @@ export async function registerRoutes(
     }
   });
 
+  // Extract knowledge from all PDFs using AI
+  app.post('/api/admin/extract-knowledge', isAdmin, async (req, res) => {
+    try {
+      const pdfs = await storage.getPdfDocuments();
+      
+      if (pdfs.length === 0) {
+        return res.status(400).json({ message: 'Nenhum PDF carregado para extrair conhecimento.' });
+      }
+
+      let totalExtracted = 0;
+      const errors: string[] = [];
+
+      for (const pdf of pdfs) {
+        if (!pdf.textContent || pdf.textContent.trim().length < 100) {
+          errors.push(`${pdf.originalName}: Sem conteúdo extraído`);
+          continue;
+        }
+
+        // Split content into chunks to avoid token limits (approx 10000 chars each)
+        const chunkSize = 10000;
+        const chunks = [];
+        for (let i = 0; i < pdf.textContent.length; i += chunkSize) {
+          chunks.push(pdf.textContent.slice(i, i + chunkSize));
+        }
+
+        // Process first 3 chunks max per PDF to avoid too many API calls
+        const chunksToProcess = chunks.slice(0, 3);
+
+        for (const chunk of chunksToProcess) {
+          try {
+            const completion = await openai.chat.completions.create({
+              model: "gpt-4o",
+              temperature: 0.3,
+              max_tokens: 2000,
+              messages: [
+                {
+                  role: "system",
+                  content: `Você é um especialista em elevadores. Analise o texto de um manual técnico de elevador e extraia entradas de conhecimento técnico.
+
+Para cada problema/solução que encontrar, retorne um JSON array com objetos no formato:
+{
+  "category": "categoria do problema (ex: Inversor, Porta, Motor, Freio, Placa, Comando, etc)",
+  "brand": "marca do elevador (ex: Otis, Schindler, ThyssenKrupp, Atlas, etc) - use 'Genérico' se não especificado",
+  "model": "modelo do elevador (ex: Gen2, 3300, etc) - use 'Geral' se não especificado",
+  "problem": "descrição do problema ou código de erro",
+  "solution": "solução detalhada passo a passo",
+  "keywords": "palavras-chave separadas por vírgula"
+}
+
+Retorne APENAS o JSON array, sem texto adicional. Se não encontrar problemas/soluções válidos, retorne [].`
+                },
+                {
+                  role: "user",
+                  content: `Extraia conhecimento técnico deste trecho de manual:\n\n${chunk}`
+                }
+              ]
+            });
+
+            const responseText = completion.choices[0]?.message?.content?.trim() || '[]';
+            
+            // Try to parse JSON from response
+            let entries = [];
+            try {
+              // Handle case where response might have markdown code blocks
+              const jsonMatch = responseText.match(/\[[\s\S]*\]/);
+              if (jsonMatch) {
+                entries = JSON.parse(jsonMatch[0]);
+              }
+            } catch (parseErr) {
+              console.error('Failed to parse AI response:', responseText.substring(0, 200));
+              continue;
+            }
+
+            // Insert valid entries into knowledge base
+            for (const entry of entries) {
+              if (entry.problem && entry.solution && entry.brand) {
+                await storage.createKnowledge({
+                  category: entry.category || 'Geral',
+                  brand: entry.brand,
+                  model: entry.model || 'Geral',
+                  problem: entry.problem,
+                  solution: entry.solution,
+                  keywords: entry.keywords || ''
+                });
+                totalExtracted++;
+              }
+            }
+          } catch (aiErr) {
+            console.error('AI extraction error for chunk:', aiErr);
+          }
+        }
+      }
+
+      res.json({ 
+        extracted: totalExtracted, 
+        processedPdfs: pdfs.length,
+        errors: errors.length > 0 ? errors : undefined
+      });
+    } catch (err) {
+      console.error('Knowledge extraction error:', err);
+      res.status(500).json({ message: 'Erro ao extrair conhecimento dos PDFs' });
+    }
+  });
+
   // === SUGGESTIONS ROUTES ===
 
   app.get('/api/suggestions', isAdmin, async (req, res) => {

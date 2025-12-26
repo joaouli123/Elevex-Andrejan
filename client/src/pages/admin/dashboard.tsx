@@ -8,11 +8,13 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useKnowledgeList, useCreateKnowledge, useDeleteKnowledge, useAdminUsers } from "@/hooks/use-knowledge";
-import { Plus, Trash2, Search, Users, Database } from "lucide-react";
+import { Plus, Trash2, Search, Users, Database, FileText, Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { insertTechnicalKnowledgeSchema } from "@shared/routes";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 // Schema for Knowledge Form
 const knowledgeFormSchema = z.object({
@@ -72,6 +74,28 @@ function KnowledgeTab() {
   const { mutate: createEntry } = useCreateKnowledge();
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const { toast } = useToast();
+
+  const extractMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/admin/extract-knowledge");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/knowledge"] });
+      toast({
+        title: "Extração Concluída",
+        description: `${data.extracted} entradas extraídas de ${data.processedPdfs} PDF(s).`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erro",
+        description: "Falha ao extrair conhecimento dos PDFs.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<KnowledgeFormValues>({
     resolver: zodResolver(knowledgeFormSchema)
@@ -93,17 +117,32 @@ function KnowledgeTab() {
 
   return (
     <Card className="flex-1 flex flex-col overflow-hidden border-border/60 shadow-md">
-      <CardHeader className="flex flex-row items-center justify-between pb-4">
+      <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4">
         <div>
           <CardTitle>Entradas Técnicas</CardTitle>
           <CardDescription>Soluções para o Chatbot</CardDescription>
         </div>
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-          <DialogTrigger asChild>
-            <Button className="gap-2 shadow-lg shadow-primary/20">
-              <Plus className="w-4 h-4" /> Nova Entrada
-            </Button>
-          </DialogTrigger>
+        <div className="flex items-center gap-2">
+          <Button 
+            variant="outline" 
+            className="gap-2"
+            onClick={() => extractMutation.mutate()}
+            disabled={extractMutation.isPending}
+            data-testid="button-extract-knowledge"
+          >
+            {extractMutation.isPending ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <FileText className="w-4 h-4" />
+            )}
+            {extractMutation.isPending ? "Extraindo..." : "Extrair dos PDFs"}
+          </Button>
+          <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogTrigger asChild>
+              <Button className="gap-2 shadow-lg shadow-primary/20">
+                <Plus className="w-4 h-4" /> Nova Entrada
+              </Button>
+            </DialogTrigger>
           <DialogContent className="max-w-lg">
             <DialogHeader>
               <DialogTitle>Adicionar Conhecimento</DialogTitle>
@@ -138,7 +177,8 @@ function KnowledgeTab() {
               <Button type="submit" className="w-full mt-2">Salvar</Button>
             </form>
           </DialogContent>
-        </Dialog>
+          </Dialog>
+        </div>
       </CardHeader>
       
       <div className="px-6 pb-4">
