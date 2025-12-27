@@ -25,7 +25,7 @@ Preferred communication style: Simple, everyday language.
 - **Runtime:** Node.js with Express
 - **Language:** TypeScript (ESM modules)
 - **API Design:** RESTful endpoints under `/api/` prefix
-- **Session Management:** Express-session with MemoryStore (passport-local for auth)
+- **Session Management:** Express-session with PostgreSQL store via connect-pg-simple (production-ready)
 - **File Uploads:** Multer for PDF document uploads (2GB limit)
 - **Email:** Nodemailer for transactional emails
 
