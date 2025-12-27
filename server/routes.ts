@@ -6,7 +6,8 @@ import { z } from "zod";
 import session from "express-session";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
-import MemoryStore from "memorystore";
+import connectPgSimple from "connect-pg-simple";
+import { pool } from "./db";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
@@ -32,7 +33,7 @@ const mercadoPagoClient = process.env.MERCADOPAGO_ACCESS_TOKEN
     })
   : null;
 
-const SessionStore = MemoryStore(session);
+const PgSession = connectPgSimple(session);
 
 // Multer setup for PDF uploads
 const pdfStorage = multer.diskStorage({
@@ -82,8 +83,10 @@ export async function registerRoutes(
     secret: process.env.SESSION_SECRET || 'elevex_secret_key',
     resave: false,
     saveUninitialized: false,
-    store: new SessionStore({
-      checkPeriod: 86400000 // prune expired entries every 24h
+    store: new PgSession({
+      pool: pool,
+      tableName: 'user_sessions',
+      createTableIfMissing: true
     }),
     cookie: { 
       secure: process.env.NODE_ENV === 'production',

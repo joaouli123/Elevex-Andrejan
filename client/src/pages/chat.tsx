@@ -62,22 +62,30 @@ export default function ChatPage() {
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Counter for generating unique local keys
+  const [messageCounter, setMessageCounter] = useState(1);
+  
   // Local state for optimistic updates and immediate feedback
-  const [localMessages, setLocalMessages] = useState<Array<{ role: string, content: string, id?: number }>>([
-    { role: "assistant", content: "Olá, tudo bem? Qual a marca do elevador, modelo e a falha, por favor?", id: 0 }
+  const [localMessages, setLocalMessages] = useState<Array<{ role: string, content: string, id?: number, localKey: string }>>([
+    { role: "assistant", content: "Olá, tudo bem? Qual a marca do elevador, modelo e a falha, por favor?", id: 0, localKey: "welcome-0" }
   ]);
 
   // Reset messages when user changes (logout/login)
   useEffect(() => {
     setLocalMessages([
-      { role: "assistant", content: "Olá, tudo bem? Qual a marca do elevador, modelo e a falha, por favor?", id: 0 }
+      { role: "assistant", content: "Olá, tudo bem? Qual a marca do elevador, modelo e a falha, por favor?", id: 0, localKey: "welcome-0" }
     ]);
+    setMessageCounter(1);
   }, [user?.id]);
 
   useEffect(() => {
     if (sessionData?.messages && sessionData.messages.length > 0) {
-      // Use messages from the server
-      setLocalMessages(sessionData.messages);
+      // Use messages from the server with unique keys
+      setLocalMessages(sessionData.messages.map((msg: any, idx: number) => ({
+        ...msg,
+        localKey: `server-${msg.id || idx}`
+      })));
+      setMessageCounter(sessionData.messages.length + 1);
     }
   }, [sessionData]);
 
@@ -91,8 +99,11 @@ export default function ChatPage() {
     const userMsg = input.trim();
     setInput("");
     
+    const userLocalKey = `user-${messageCounter}`;
+    setMessageCounter(prev => prev + 1);
+    
     // Optimistic add
-    setLocalMessages(prev => [...prev, { role: "user", content: userMsg }]);
+    setLocalMessages(prev => [...prev, { role: "user", content: userMsg, localKey: userLocalKey }]);
 
     sendMessage(
       { message: userMsg, sessionId }, 
@@ -103,8 +114,10 @@ export default function ChatPage() {
           if (user) {
             localStorage.setItem(`elevex_chat_session_${user.id}`, data.sessionId.toString());
           }
-          // Append AI response
-          setLocalMessages(prev => [...prev, { role: "assistant", content: data.message.content, id: data.message.id }]);
+          // Append AI response with unique key
+          const aiLocalKey = `ai-${messageCounter}`;
+          setMessageCounter(prev => prev + 1);
+          setLocalMessages(prev => [...prev, { role: "assistant", content: data.message.content, id: data.message.id, localKey: aiLocalKey }]);
         },
         onError: () => {
           // Could revert optimistic update here
@@ -128,9 +141,9 @@ export default function ChatPage() {
         <ScrollArea className="flex-1 p-4 md:p-6">
           <div className="max-w-3xl mx-auto space-y-6 pb-4">
             <AnimatePresence initial={false}>
-              {localMessages.map((msg, idx) => (
+              {localMessages.map((msg) => (
                 <motion.div
-                  key={msg.id || idx}
+                  key={msg.localKey}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className={cn(
