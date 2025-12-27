@@ -1,0 +1,65 @@
+🏗️ Estrutura Sugerida para a Landing Page do Elevex
+Título: A Inteligência que Faltava na Casa de Máquinas. Subtítulo: Resolva falhas de elevadores de qualquer marca ou modelo em minutos. De defeitos simples a problemas complexos: a Elevex é a parceira técnica que cabe no seu bolso
+________________________________________
+2. O Que é a Elevex?
+Transforme Defeitos Complexos em Soluções Simples
+A Elevex não é apenas um app; é a ferramenta definitiva para o setor de transporte vertical. Reunimos em um só lugar um banco de dados construído sobre mais de 20 anos de experiência de campo.
+Nossa tecnologia cruza dados de diferentes marcas, modelos e nacionalidades de elevadores para entregar o suporte que você precisa, na hora que você precisa. Seja para identificar um código de falha obscuro ou guiar um reparo de alta complexidade, a Elevex está com você.
+________________________________________
+3. Por Que Escolher a Elevex? 
+"A Elevex nasceu da união entre técnicos, engenheiros e donos de conservadoras que sentiam na pele a escassez de mão de obra qualificada."
+O mercado de elevadores evolui rápido. Novas placas, novos inversores e novas nomenclaturas surgem todos os dias. Isso gera dependência de terceirizados caros e aumenta o tempo de elevador parado.
+Criamos uma central de inteligência técnica na palma da sua mão. Democratizamos o conhecimento técnico para que sua empresa tenha autonomia e seus técnicos tenham segurança.
+________________________________________
+4. Para Quem é a Elevex?
+Segmentação para que o visitante se identifique.
+Para Donos de Empresas e Conservadoras
+•	Redução de Custos: Corte drasticamente os gastos com terceirização de mão de obra especializada (laboratórios e consultores externos).
+•	Eficiência Operacional: Diminua o tempo de atendimento dos chamados e aumente a satisfação do seu cliente final.
+•	Autonomia: Capacite sua equipe interna para resolver problemas que antes exigiam ajuda externa.
+ Para Técnicos Experientes
+•	Atualização Constante: O mercado muda rápido. Tenha suporte para marcas novas e modelos importados que você ainda não domina.
+•	Agilidade: Diagnostique falhas raras sem perder horas estudando manuais complexos.
+•	Especialize-se: Torne-se a referência técnica da sua região com o suporte da nossa base de dados.
+Para Técnicos Iniciantes
+•	Acelerador de Carreira: Aprenda na prática. A Elevex funciona como um mentor digital, te ajudando a entender a lógica por trás dos defeitos.
+•	Segurança: Tenha confiança para atender chamados, sabendo que tem um suporte robusto no bolso.
+•	Reconhecimento: Aumente sua taxa de sucesso nos reparos e conquiste melhores salários.
+________________________________________
+5. Planos e Preços
+Apresentação clara dos valores. Substituí "Perguntas" por "Consultas Técnicas" para soar mais profissional, mas mantive a lógica.
+Free – R$ 0,00
+•	1 pergunta a cada 24h
+•	1 login por dispositivo
+Iniciante – R$ 9,99/mês
+•	5 perguntas a cada 24h
+•	1 login por dispositivo
+Profissional – R$ 19,99/mês
+•	Perguntas ilimitadas
+•	1 login por dispositivo
+Empresa – R$ 99,99/mês
+•	Perguntas ilimitadas
+•	Até 5 logins simultâneos em 5 dispositivos
+
+			
+			
+			
+			
+			
+			
+6. Rodapé / Chamada Final
+Não deixe o elevador parado. A solução está no seu bolso.
+Junte-se à evolução do setor de elevadores. [Quero Assinar a Elevex Agora]
+________________________________________
+Claro! Um FAQ (Perguntas Frequentes) é essencial para eliminar as últimas dúvidas antes da compra. Baseado no perfil do seu app, criei estas perguntas e respostas estratégicas:
+________________________________________
+❓ Perguntas Frequentes (FAQ)
+1. Quais marcas de elevadores o Elevex atende? O nosso banco de dados é constantemente atualizado e abrange as principais marcas do mercado nacional e internacional, incluindo modelos antigos e as novas tecnologias de comando. O objetivo é cobrir a maior variedade possível de fabricantes para garantir que não fique na mão.
+2. Preciso de internet para usar o app? Sim. Para garantir que tenha acesso às informações mais atualizadas e à nossa inteligência de diagnóstico em tempo real, é necessária uma conexão com a internet (Wi-Fi ou dados móveis).
+3. Como funciona o plano "Empresa" com 5 logins? Ao assinar o plano Empresa, tem direito a usar a conta em até 5 dispositivos diferentes simultaneamente. Isso é ideal para equipar a sua equipa de plantão ou os seus técnicos principais, permitindo que todos tenham acesso ilimitado às consultas ao mesmo tempo.
+4. O Elevex substitui um curso técnico? Não. O Elevex é uma ferramenta de apoio e suporte. Ele serve para agilizar o diagnóstico e oferecer soluções rápidas no dia a dia. Ele ajuda o técnico iniciante a aprender e o experiente a resolver problemas complexos mais rápido, mas a formação base de segurança e técnica continua a ser fundamental.
+5. Posso cancelar a minha assinatura quando quiser? Sim, sem fidelização. Pode cancelar a sua assinatura a qualquer momento através das definições da sua conta na loja de aplicativos (Google Play ou App Store) ou na gestão da sua conta no nosso site, e o acesso permanecerá ativo até o fim do ciclo já pago.
+6. O que acontece se eu não encontrar o defeito que procuro? A nossa base de dados conta com mais de 20 anos de experiência, mas sabemos que novos defeitos surgem. O app é evolutivo: as interações e novos casos ajudam a nossa equipa de engenheiros e técnicos parceiros a melhorar constantemente as respostas para todos os utilizadores.
+7. Como é feito o pagamento? O pagamento é processado de forma segura diretamente pela loja de aplicações do seu telemóvel ou através do nosso gateway de pagamento seguro no site, aceitando cartões de crédito e outras formas digitais.
+________________________________________
+Dica de Design: Na Landing Page, coloque estas perguntas num formato "acordeão" (onde o utilizador clica na pergunta e a resposta abre em baixo), para não ocupar muito espaço visual e manter o site limpo.
