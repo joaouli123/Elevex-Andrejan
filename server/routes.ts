@@ -183,60 +183,23 @@ export async function registerRoutes(
         return res.status(409).json({ message: "Email already exists" });
       }
 
-      // Create user with default values for role, plan, and subscription status
+      // Create user with email already verified (skip verification flow)
       const user = await storage.createUser({
         email: input.email,
         password: input.password,
         fullName: input.fullName,
-        phone: input.phone
+        phone: input.phone,
+        emailVerified: true
       });
-
-      // Generate cryptographically secure verification token
-      const token = crypto.randomBytes(32).toString('base64url');
-      const expires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-      await storage.setEmailVerificationToken(user.id, token, expires);
-
-      // Send verification email
-      try {
-        const baseUrl = process.env.REPLIT_DEV_DOMAIN 
-          ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-          : `${req.protocol}://${req.get('host')}`;
-        const verifyUrl = `${baseUrl}/api/auth/verify-email?token=${token}`;
-
-        await emailTransporter.sendMail({
-          from: process.env.SMTP_USER || 'noreply@elevex.com',
-          to: input.email,
-          subject: 'Elevex - Confirme seu email',
-          html: `
-            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-              <h2 style="color: #2563eb;">Bem-vindo ao Elevex!</h2>
-              <p>Olá ${input.fullName},</p>
-              <p>Obrigado por se cadastrar. Para ativar sua conta, confirme seu email clicando no botão abaixo:</p>
-              <div style="text-align: center; margin: 30px 0;">
-                <a href="${verifyUrl}" style="background: #2563eb; color: white; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold;">
-                  Confirmar Email
-                </a>
-              </div>
-              <p>Ou copie e cole este link no seu navegador:</p>
-              <p style="word-break: break-all; color: #666;">${verifyUrl}</p>
-              <p>Este link expira em 24 horas.</p>
-              <br>
-              <p>Atenciosamente,<br>Equipe Elevex</p>
-            </div>
-          `
-        });
-      } catch (emailErr) {
-        console.error('Error sending verification email:', emailErr);
-      }
 
       // Register device
       await storage.registerDevice(user.id, input.deviceId);
 
-      // Return user with pending verification status
+      // Return user ready to login
       res.status(201).json({ 
         ...user, 
-        message: "Cadastro realizado! Verifique seu email para ativar sua conta.",
-        requiresVerification: true 
+        message: "Cadastro realizado com sucesso! Você já pode fazer login.",
+        requiresVerification: false 
       });
     } catch (err) {
        if (err instanceof z.ZodError) {
@@ -253,16 +216,6 @@ export async function registerRoutes(
   app.post(api.auth.login.path, passport.authenticate('local'), async (req, res) => {
     const input = api.auth.login.input.parse(req.body);
     const user: any = req.user;
-
-    // Check if email is verified (skip for admins)
-    if (!user.emailVerified && user.role !== 'admin') {
-      req.logout(() => {});
-      return res.status(403).json({ 
-        message: "Email não verificado. Por favor, verifique seu email antes de fazer login.",
-        emailNotVerified: true,
-        email: user.email
-      });
-    }
 
     // Check device limit
     const activeDevices = await storage.getActiveDevices(user.id);
