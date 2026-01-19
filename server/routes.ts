@@ -415,14 +415,24 @@ export async function registerRoutes(
         return res.status(400).json({ message: 'Nenhum arquivo enviado' });
       }
 
-      // Extract text from PDF
+      // Extract text from PDF with improved error handling
       const pdfBuffer = fs.readFileSync(req.file.path);
       let textContent = '';
       try {
-        const pdfData = await pdfParse(pdfBuffer);
-        textContent = pdfData.text;
-      } catch (parseErr) {
-        console.error('Error parsing PDF:', parseErr);
+        console.log(`Parsing PDF: ${req.file.originalname}, size: ${pdfBuffer.length} bytes`);
+        const pdfData = await pdfParse(pdfBuffer, {
+          max: 0 // No page limit
+        });
+        textContent = pdfData.text || '';
+        console.log(`Extracted ${textContent.length} characters from ${req.file.originalname}`);
+        
+        // If no text extracted, try to note this
+        if (!textContent || textContent.trim().length < 10) {
+          console.warn(`Warning: No text extracted from ${req.file.originalname} - may be scanned/image PDF`);
+        }
+      } catch (parseErr: any) {
+        console.error(`Error parsing PDF ${req.file.originalname}:`, parseErr.message || parseErr);
+        // Continue without text - PDF might be scanned/image-based
       }
 
       const doc = await storage.createPdfDocument({
@@ -487,6 +497,61 @@ export async function registerRoutes(
     } catch (err) {
       console.error('Bulk delete error:', err);
       res.status(500).json({ message: 'Erro ao deletar arquivos' });
+    }
+  });
+
+  // Reprocess all PDFs to extract text
+  app.post('/api/admin/pdfs/reprocess', isAdmin, async (req, res) => {
+    try {
+      const pdfs = await storage.getPdfDocuments();
+      
+      if (pdfs.length === 0) {
+        return res.status(400).json({ message: 'Nenhum PDF encontrado para reprocessar.' });
+      }
+
+      let processed = 0;
+      let failed = 0;
+      const results: Array<{name: string, status: string, chars: number}> = [];
+
+      for (const pdf of pdfs) {
+        try {
+          if (!fs.existsSync(pdf.filePath)) {
+            results.push({ name: pdf.originalName, status: 'Arquivo não encontrado', chars: 0 });
+            failed++;
+            continue;
+          }
+
+          const pdfBuffer = fs.readFileSync(pdf.filePath);
+          console.log(`Reprocessing: ${pdf.originalName}, size: ${pdfBuffer.length} bytes`);
+          
+          const pdfData = await pdfParse(pdfBuffer, { max: 0 });
+          const textContent = pdfData.text || '';
+          
+          await storage.updatePdfTextContent(pdf.id, textContent);
+          
+          results.push({ 
+            name: pdf.originalName, 
+            status: textContent.length > 0 ? 'OK' : 'Sem texto (PDF escaneado?)', 
+            chars: textContent.length 
+          });
+          processed++;
+          console.log(`Extracted ${textContent.length} chars from ${pdf.originalName}`);
+        } catch (err: any) {
+          console.error(`Failed to reprocess ${pdf.originalName}:`, err.message);
+          results.push({ name: pdf.originalName, status: `Erro: ${err.message}`, chars: 0 });
+          failed++;
+        }
+      }
+
+      res.json({ 
+        message: `Reprocessamento concluído: ${processed} sucesso, ${failed} falhas`,
+        processed,
+        failed,
+        results
+      });
+    } catch (err) {
+      console.error('Reprocess error:', err);
+      res.status(500).json({ message: 'Erro ao reprocessar PDFs' });
     }
   });
 

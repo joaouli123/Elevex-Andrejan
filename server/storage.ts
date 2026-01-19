@@ -47,6 +47,7 @@ export interface IStorage {
   getPdfDocuments(): Promise<PdfDocument[]>;
   getPdfDocument(id: number): Promise<PdfDocument | undefined>;
   createPdfDocument(doc: { fileName: string; originalName: string; filePath: string; textContent?: string; fileSize?: number; uploadedBy: number }): Promise<PdfDocument>;
+  updatePdfTextContent(id: number, textContent: string): Promise<void>;
   deletePdfDocument(id: number): Promise<void>;
   searchPdfContent(query: string): Promise<PdfDocument[]>;
   
@@ -259,6 +260,12 @@ export class DatabaseStorage implements IStorage {
 
   async deletePdfDocument(id: number): Promise<void> {
     await db.delete(pdfDocuments).where(eq(pdfDocuments.id, id));
+  }
+
+  async updatePdfTextContent(id: number, textContent: string): Promise<void> {
+    await db.update(pdfDocuments)
+      .set({ textContent })
+      .where(eq(pdfDocuments.id, id));
   }
 
   async searchPdfContent(query: string): Promise<PdfDocument[]> {

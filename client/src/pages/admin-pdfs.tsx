@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { FileText, Upload, Trash2, Loader2 } from "lucide-react";
+import { FileText, Upload, Trash2, Loader2, RefreshCw } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -26,6 +26,7 @@ export default function AdminPdfsPage() {
   const { toast } = useToast();
   const [uploading, setUploading] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [reprocessing, setReprocessing] = useState(false);
 
   const { data: pdfs = [], isLoading } = useQuery<PdfDocument[]>({
     queryKey: ["/api/admin/pdfs"],
@@ -179,6 +180,29 @@ export default function AdminPdfsPage() {
     deleteMultipleMutation.mutate(Array.from(selectedIds));
   };
 
+  const handleReprocessPdfs = async () => {
+    setReprocessing(true);
+    try {
+      const response = await apiRequest("POST", "/api/admin/pdfs/reprocess");
+      const result = await response.json();
+      
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/pdfs"] });
+      
+      toast({
+        title: "Reprocessamento concluído",
+        description: result.message,
+      });
+    } catch (err) {
+      toast({
+        title: "Erro",
+        description: "Falha ao reprocessar os PDFs.",
+        variant: "destructive",
+      });
+    } finally {
+      setReprocessing(false);
+    }
+  };
+
   const allSelected = pdfs.length > 0 && selectedIds.size === pdfs.length;
   const someSelected = selectedIds.size > 0;
 
@@ -225,7 +249,25 @@ export default function AdminPdfsPage() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-4">
-            <CardTitle>Documentos Carregados</CardTitle>
+            <div className="flex items-center gap-4">
+              <CardTitle>Documentos Carregados</CardTitle>
+              {pdfs.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleReprocessPdfs}
+                  disabled={reprocessing}
+                  data-testid="button-reprocess-pdfs"
+                >
+                  {reprocessing ? (
+                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  ) : (
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                  )}
+                  Reprocessar Textos
+                </Button>
+              )}
+            </div>
             {pdfs.length > 0 && (
               <div className="flex items-center gap-4">
                 <div className="flex items-center gap-2">
