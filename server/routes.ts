@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
@@ -12,6 +12,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import crypto from "crypto";
+import MemoryStore from "memorystore";
 // @ts-ignore - pdf-parse doesn't have proper ESM exports
 import * as pdfParseModule from "pdf-parse";
 const pdfParse = (pdfParseModule as any).default || pdfParseModule;
@@ -77,22 +78,38 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  // === SEED INITIAL DATA ===
+  // In MemStorage, we can populate initial data directly
+  if (!pool) {
+    console.log("Populating MemStorage with initial data...");
+    // Add a default admin user for testing
+    await storage.createUser({
+      email: "admin@elevex.com.br",
+      password: "admin",
+      fullName: "Admin Elevex",
+      phone: "000000000",
+    });
+  }
 
   // === AUTH SETUP ===
-  app.use(session({
+  const sessionMiddleware = session({
     secret: process.env.SESSION_SECRET || 'elevex_secret_key',
     resave: false,
     saveUninitialized: false,
-    store: new PgSession({
+    store: pool ? new PgSession({
       pool: pool,
       tableName: 'user_sessions',
       createTableIfMissing: true
+    }) : new (MemoryStore(session))({
+      checkPeriod: 86400000
     }),
     cookie: { 
       secure: process.env.NODE_ENV === 'production',
       maxAge: 24 * 60 * 60 * 1000 // 24 hours
     }
-  }));
+  });
+
+  app.use(sessionMiddleware);
 
   app.use(passport.initialize());
   app.use(passport.session());
@@ -1074,8 +1091,12 @@ NUNCA responda de forma genérica. SEMPRE seja específico com terminais e proce
   });
 
   // === SEED DATA ===
-  if (process.env.NODE_ENV !== 'production') {
-    await seed();
+  if (process.env.NODE_ENV !== 'production' && pool) {
+    try {
+      await seed();
+    } catch (e) {
+      console.error("Seed failed:", e);
+    }
   }
 
   return httpServer;
